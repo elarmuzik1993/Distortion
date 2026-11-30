@@ -1,0 +1,6 @@
+project_id = "nqddxcvorztfgubnwsbg"
+
+# The plugin posts reports with no Authorization header. Without this line a CLI
+# deploy turns JWT verification on and every report is rejected.
+[functions.report]
+verify_jwt = false

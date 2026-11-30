@@ -69,6 +69,12 @@ even if the network is unavailable for a long time. If `libcurl` isn't present
 on Linux, reporting simply does nothing (it never blocks the plugin from
 loading).
 
+When a report arrives, the server may post a short alert to a Discord channel
+used by Monolit Beatz. The alert carries the trigger, plugin version, operating
+system, DAW host name, the block counts (automatic reports) and whether a
+message was attached (manual reports). **Your message text and install ID are
+not sent to Discord.**
+
 The usage ping has no queue: it's sent (or skipped) once at launch, and only a
 single-line date marker is kept on disk (in the same app-data folder) to track
 whether today's ping already went out.
