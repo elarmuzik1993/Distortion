@@ -50,6 +50,9 @@ Installer Output/
 My plugin package/
 installer/redist/
 
+# Backend test dependencies (npm ci in supabase/tests)
+supabase/tests/node_modules/
+
 # Python/misc
 __pycache__/
 *.pyc

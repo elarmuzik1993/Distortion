@@ -1,0 +1,47 @@
+name: Backend
+
+# Tests the Supabase functions and migrations when they change, and checks once a week
+# that bug-report alerts can still get out. A failed check emails the usual GitHub
+# Actions failure notice. GitHub pauses schedules in a repo idle for 60 days.
+
+on:
+  push:
+    branches: [main, develop]
+    paths: ['supabase/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['supabase/**', '.github/workflows/backend.yml']
+  schedule:
+    - cron: '17 7 * * 1'   # Mondays, 07:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install the test database
+        run: npm ci --prefix supabase/tests --ignore-scripts --no-audit --no-fund
+      - name: Run backend tests
+        env:
+          BACKEND_DB_TESTS: required   # never pass by skipping the database tests
+        run: node --test "supabase/tests/*.test.mjs"
+
+  health:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Posts nothing to Discord. The delay outlasts the function's 60 s answer cache.
+      - name: Check that bug-report alerts can get out
+        run: >
+          curl --fail-with-body --silent --show-error --max-time 30
+          --retry 2 --retry-delay 90
+          "https://nqddxcvorztfgubnwsbg.supabase.co/functions/v1/report?health"

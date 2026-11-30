@@ -17,8 +17,9 @@
 ## Commands
 | Task | Command |
 |---|---|
-| Verify (definition of done) | `bash scripts/verify.sh` (configure, build `DistortionTests`, run it; `BUILD_TYPE`, `BUILD_DIR` override; finds MSVC itself on Windows) |
+| Verify (definition of done) | `bash scripts/verify.sh` (backend tests, configure, build `DistortionTests`, run it; `BUILD_TYPE`, `BUILD_DIR` override; finds MSVC itself on Windows) |
 | Quick check (session start) | `bash scripts/verify.sh --quick` (static checks only) |
+| Backend tests | `npm ci --prefix supabase/tests` once, then `node --test "supabase/tests/*.test.mjs"` (Node 24+) |
 | Build plugin | `cmake --build build --target Distortion_Standalone --target Distortion_VST3` (see Build System) |
 | Run one test group | `DistortionTests <name filter>` |
 
@@ -217,6 +218,10 @@ Steps 13–15 live inside `applyAutoGainAndISP`; 16–17 are in `processBlock` p
 ## Diagnostics / Bug Reporting (USE-53)
 Privacy-light, **opt-out** bug reporting. Lives in `Source/Diagnostics/` (namespace `diag`), owned by `PluginProcessor` so it works headless.
 - **Flow**: an RT-safe non-finite probe at the top of `processBlock` feeds a lock-free `DiagnosticsSink`; reports (auto on anomalies at teardown, or user-initiated via the Settings "Report a Bug" dialog → `submitUserReport`) are written to a durable on-disk queue (`ReportStore`, `…/Monolit Beatz/Sledge Distortion/reports/*.json`) and drained on the **next launch** via a deferred, scan-safe timer → background `ReportSender` → HTTPS POST behind the `ITransport` interface (`CurlTransport` in production).
+- **Backend** (`supabase/`): the `report` and `ping` Edge Functions, `migrations/`, and `config.toml` (lists both functions with `verify_jwt = false`, since the plugin sends no auth header). **A merge to `main` is a production deploy**: Supabase's GitHub integration applies new migrations, then deploys the listed functions. Never edit an applied migration; commit any dashboard change back to the repo.
+  - `report` takes `trigger` `user` or `auto` only. A database trigger (`reports_rate_limit`) refuses with 429 past 20 reports an hour per install ID, 60 an hour or 500 a day in all; the plugin keeps a refused report queued.
+  - Alerts: Discord embed through the `DISCORD_WEBHOOK_URL` secret, never the free-text message. `claim_report_alerts()` hands out at most five at a time (user 10 an hour, auto 5) and marks `notified_at`; an undelivered one is released and goes with a later report, for up to 7 days.
+  - `GET …/report?health` checks the secret, the webhook and alerts owed for over 15 minutes, posting nothing; `.github/workflows/backend.yml` calls it weekly and runs the backend tests.
 - **Consent**: default ON via a `std::atomic<bool>` on the processor, initialised from `settings.xml` (`bugReports` attribute — written by the editor, read by the processor) and flipped live by the Settings toggle; a one-time first-run notice explains it. `user` reports always send; `auto` reports are re-checked at drain and purged on revocation.
 - **Settings path is single-sourced.** `diag::productDir()` is the *only* place the `Monolit Beatz/Sledge Distortion` app-data literals live; `PluginEditor::getDataRoot()` derives from it (applying the snapshot override) and `getSettingsFile()` / `diag::settingsFile()` must resolve to the same file. Deriving them separately is what lets consent silently stop persisting with nothing failing — `SettingsPersistenceTest` asserts the two agree, so keep new path helpers hanging off `getDataRoot()`. Note `getSettingsFile()` creates nothing: `saveSettings()` ensures the root exists before writing.
 - **Multi-instance/process safe**: single-drainer `juce::InterProcessLock` + atomic `*.json`→`*.sending` claim; the queue is bounded (≤50 files / 30 days).

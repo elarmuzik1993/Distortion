@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The one verification command for this repo, mirroring CI's "Build Tests" and "Run Tests" steps.
 #
-#   bash scripts/verify.sh           full run: static checks, configure, build DistortionTests, run it
+#   bash scripts/verify.sh           full run: static checks, backend tests, configure, build
+#                                    DistortionTests, run it
 #   bash scripts/verify.sh --quick   SessionStart subset: static checks only, silent when clean
 #
 # Exit 0 when everything passes, non-zero otherwise.
@@ -45,6 +46,16 @@ if [ "$quick" = 1 ]; then exit "$fail"; fi
 [ "$fail" = 0 ] || exit 1
 
 # Full run.
+
+# Supabase functions and migrations; mirrors .github/workflows/backend.yml. Needs a Node
+# that loads TypeScript (24+); the database tests also need `npm ci` in supabase/tests.
+if command -v node >/dev/null 2>&1 &&
+   node -e "process.exit(require('module').registerHooks && process.features.typescript ? 0 : 1)"; then
+  node --test "supabase/tests/*.test.mjs" || { bad "backend tests failed"; exit 1; }
+else
+  echo "SKIP: backend tests not run (needs Node 24+)" >&2
+fi
+
 run_build() {
   cmake -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" || return 1
   cmake --build "$BUILD_DIR" --config "$BUILD_TYPE" --target DistortionTests -j || return 1
