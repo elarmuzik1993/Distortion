@@ -1,0 +1,8 @@
+{
+  "name": "sledge-backend-tests",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
+  }
+}

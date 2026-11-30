@@ -1,6 +1,10 @@
 project_id = "nqddxcvorztfgubnwsbg"
 
-# The plugin posts reports with no Authorization header. Without this line a CLI
-# deploy turns JWT verification on and every report is rejected.
+# A merge to main applies new migrations and deploys the functions listed here.
+# The plugin posts with no Authorization header: without verify_jwt = false a deploy
+# turns JWT verification on and every request is rejected.
 [functions.report]
+verify_jwt = false
+
+[functions.ping]
 verify_jwt = false
