@@ -40,7 +40,13 @@
    v2.5.0, Logic (AU); an ASIO standalone pass. (macOS `.pkg` fresh install: done 2026-12-01.)
 5. Owner: NAM calibrated files; 12 dBu as a setting?; then drop "prototype" or label it beta.
 6. Owner: Sub Guard listening; re-voice Hard Clip, 808 Safe, Vocal Warmth, EXTREME, Bass Driver,
-   Lo-Fi Crush, Diode Bite at 100-150 Hz; rename PRESERVE/CONTROL/AGGRO; measure Release CPU.
+   Lo-Fi Crush, Diode Bite at 100-150 Hz; rename PRESERVE/CONTROL/AGGRO.
+   Release CPU, measured 2026-12-01 (M-series Mac, arm64, `DistortionRender`, stereo 48 kHz, 4x):
+   active presets 3.3-4.4% of one core per instance (Bass Driver heaviest), bypass 0.26%, 96 kHz
+   6.7%. Time Profiler (`xctrace`): `SubGuardSplitter::runHalf` is 33% of CPU with Sub Guard on
+   and 44% with it OFF (it runs warm in double at the oversampled rate, 4 halves x 2 sections x
+   2 channels); the 4x up/down sampler ~20-24%; per-sample log10f/pow/exp10f ~4%. Cheapest win:
+   run L and R together (NEON/SSE float64x2) in `runHalf`; bigger: base-rate low band.
 7. Website: Windows exe + zip, Linux tarball, macOS ZIP and `.pkg` now. Add GPL source,
    checksums, guide. The first properly ad-hoc signed macOS build is the next release; check it.
 
