@@ -1133,12 +1133,13 @@ public:
     SettingsContent(juce::AudioProcessorValueTreeState& apvts, SettingsState& state, PluginProcessor& proc)
         : settingsState(state), processor(proc)
     {
-        // Anti-Alias toggle (attached to waveshaperClean parameter)
-        addAndMakeVisible(antiAliasToggle);
-        antiAliasToggle.setButtonText("");
-        antiAliasToggle.setLookAndFeel(&pillLnf);
+        // Smooth Tone toggle (waveshaperClean: tone filter after the waveshaper). Labelled
+        // "Anti-Alias" until 2.5; it never touched aliasing (the oversampler does that).
+        addAndMakeVisible(smoothToneToggle);
+        smoothToneToggle.setButtonText("");
+        smoothToneToggle.setLookAndFeel(&pillLnf);
         cleanModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-            apvts, "waveshaperClean", antiAliasToggle);
+            apvts, "waveshaperClean", smoothToneToggle);
 
         // Oversampling combo
         addAndMakeVisible(oversamplingCombo);
@@ -1306,7 +1307,7 @@ public:
 
     ~SettingsContent() override
     {
-        antiAliasToggle.setLookAndFeel(nullptr);
+        smoothToneToggle.setLookAndFeel(nullptr);
         autoGainToggle.setLookAndFeel(nullptr);
         linearPhaseToggle.setLookAndFeel(nullptr);
         monoInputToggle.setLookAndFeel(nullptr);
@@ -1338,11 +1339,11 @@ public:
         g.fillRect(inner.removeFromTop(1.0f));
         inner.removeFromTop(6.0f);
 
-        // Anti-Alias row label
+        // Smooth Tone row label
         g.setFont(11.0f);
         g.setColour(juce::Colours::white);
         auto aaRow = inner.removeFromTop(20.0f);
-        g.drawText("Anti-Alias", aaRow.removeFromLeft(140.0f), juce::Justification::centredLeft);
+        g.drawText("Smooth Tone", aaRow.removeFromLeft(140.0f), juce::Justification::centredLeft);
         inner.removeFromTop(4.0f);
 
         // Oversampling row label
@@ -1457,10 +1458,10 @@ public:
         inner.removeFromTop(1);
         inner.removeFromTop(6);
 
-        // Anti-Alias row
+        // Smooth Tone row
         auto aaRow = inner.removeFromTop(20);
         aaRow.removeFromLeft(140);
-        antiAliasToggle.setBounds(aaRow.removeFromLeft(50).reduced(0, 2));
+        smoothToneToggle.setBounds(aaRow.removeFromLeft(50).reduced(0, 2));
         inner.removeFromTop(4);
 
         // Oversampling row
@@ -1584,7 +1585,7 @@ private:
         }
     } comboLnf;
 
-    juce::ToggleButton antiAliasToggle;
+    juce::ToggleButton smoothToneToggle;
     juce::ToggleButton autoGainToggle;
     juce::ToggleButton linearPhaseToggle;
     juce::ToggleButton monoInputToggle;

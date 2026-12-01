@@ -10,6 +10,10 @@
   runs the plugin; `auval` passes on the installed AU. Its bundles' signatures are broken (VST3
   seal invalid, AU/app "not signed at all": the ad-hoc step `66ad3dc` postdates the tag), yet
   nothing refused them here. Logic not tried.
+- Branch `feat/smooth-tone-label-app-icon` (unreleased, CHANGELOG "Unreleased"): Settings
+  "Anti-Alias" relabelled "Smooth Tone" (param `waveshaperClean` unchanged, default off); the
+  Standalone gets `Resources/AppIcon.png` (`ICON_BIG`), the website favicon's mark redrawn at
+  1024 px from `images/distortion-logo.png` (favicon.ico is only 64 px).
 - Bug-report backend live from `supabase/` (deployed 2026-11-30): `report` stores each report and
   posts a Discord alert, with rate limits, alert caps and retry; `ping` stores launch pings.
   `report?health` was all ok after the deploy. Details: `AGENTS.md`, Diagnostics.

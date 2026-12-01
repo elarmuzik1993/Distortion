@@ -4,6 +4,14 @@ Full development history, newest first.
 
 ---
 
+## Unreleased
+
+**UI**
+- **"Anti-Alias" is now called "Smooth Tone".** The Settings switch never touched aliasing (the oversampler handles that); it moves the Tone filter after the waveshaper, so the filter also tames the harmonics the waveshaper adds. Only the label changed: sessions, presets and automation are unaffected, and it still defaults to off.
+- **The Standalone app has an icon**: the Monolit Beatz mark.
+
+---
+
 ## v2.5 — CLIP / NAM Switch, EQ End Filters & Better Installers
 
 **Audio**

@@ -147,7 +147,9 @@ An LA-2A-style compressor that evens out the level after the distortion.
 ## Settings (gear button)
 
 **Processing**
-- **Anti-Alias**: a smoother, less harsh distortion order. Off is grittier.
+- **Smooth Tone**: puts the Tone filter after the waveshaper, so it also softens the
+  harmonics the waveshaper adds. Off (default) is grittier. It only matters with Tone
+  turned down. (Called "Anti-Alias" before; aliasing is handled by Oversampling.)
 - **Oversampling**: Off, 2x or 4x (default). Higher sounds cleaner on bright, heavy
   distortion and uses more CPU.
 - **Auto Gain**: keeps the level steady as you change the drive. On by default.
@@ -180,7 +182,7 @@ An LA-2A-style compressor that evens out the level after the distortion.
   The sub stays clean and solid; the distortion adds harmonics you hear on small speakers.
 - **Drums**: Transformer or Tape with Dist Mix around 50% keeps the transient punch.
 - **Vocals**: low Distortion Amount, Tube, Dist Mix 30–50%, Tone around 8–10 kHz.
-- **Too harsh?** Lower Tone, try Shape toward Bark, or switch on Anti-Alias.
+- **Too harsh?** Lower Tone, try Shape toward Bark, or switch on Smooth Tone.
 - **Too quiet or loud after tweaking?** Check that Auto Gain is on, then trim Output Gain.
 
 ---

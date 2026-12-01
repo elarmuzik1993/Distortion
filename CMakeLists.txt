@@ -221,6 +221,9 @@ juce_add_plugin(Distortion
     AU_MAIN_TYPE kAudioUnitType_Effect
     FORMATS ${DISTORTION_FORMATS}
     PRODUCT_NAME "Sledge Distortion"
+    # Standalone app icon: the Monolit Beatz favicon mark redrawn at 1024 px from the website's
+    # logo (the favicon itself is only 64 px). Not embedded in BinaryData.
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/AppIcon.png"
 )
 
 target_sources(Distortion PRIVATE ${PLUGIN_SOURCES})
