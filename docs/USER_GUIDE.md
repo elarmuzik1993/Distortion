@@ -87,7 +87,10 @@ are free to download online.
 - **Preset box**: factory presets and your own. Choose **Save Preset...** to save the
   current sound, **Delete Preset...** to remove one of yours.
 - **Randomize**: a random sound to spark ideas. **Right-click** it to lock controls so
-  Randomize leaves them alone (you can also right-click a knob to lock it).
+  Randomize leaves them alone (you can also right-click a knob to lock it). It keeps
+  the engine you are on: on **NAM** it loads a different profile from your Profiles
+  folder, on **CLIP** it picks a clip type and leaves your profile alone. Lock
+  **NAM Profile** to keep the profile while the knobs roll.
 - **Gear**: opens Settings.
 - **Scope, XY and EQ buttons**: show or hide the oscilloscope, and turn the XY Morph pad or
   the graphic EQ on or off (only one of the two at a time).

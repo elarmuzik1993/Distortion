@@ -40,6 +40,11 @@ public:
     // given, receives the result's position, from the same read of the folder.
     juce::File step(const juce::File& current, int delta, Position* where = nullptr) const;
 
+    // A random profile for Randomize, never `current` while there is another to
+    // pick; uniform over the rest. A one-profile library returns that profile; an
+    // empty one an invalid File. `where` as for step().
+    juce::File pickRandom(const juce::File& current, juce::Random& random, Position* where = nullptr) const;
+
     // Copies `source` into the top of the library and returns the copy. A file
     // already in the library comes back as it is. A same-named file with the same
     // content is reused; different content gets " (2)", " (3)" and so on. Returns

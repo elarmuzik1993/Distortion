@@ -554,6 +554,8 @@ PluginEditor::PluginEditor(PluginProcessor& p)
                      [this]() { toggleParameterLock("subGuardFreq"); });
         menu.addItem("Clip Type", true, isParameterLocked("clipType"),
                      [this]() { toggleParameterLock("clipType"); });
+        menu.addItem("NAM Profile", true, isParameterLocked("namProfile"),
+                     [this]() { toggleParameterLock("namProfile"); });
         menu.addItem("Dist Mix", true, isParameterLocked("distMix"),
                      [this]() { toggleParameterLock("distMix"); });
         menu.addItem("Tone", true, isParameterLocked("tone"),
@@ -618,6 +620,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     parameterLocks["filterMode"] = false;
     parameterLocks["subGuardFreq"] = false;
     parameterLocks["clipType"] = false;
+    parameterLocks["namProfile"] = false;   // not a parameter: the profile Randomize loads on NAM
     parameterLocks["distMix"] = false;
     parameterLocks["tone"] = false;
     parameterLocks["waveshaperMix"] = false;
@@ -1988,7 +1991,28 @@ void PluginEditor::randomizeAllParameters()
     }
     // subGuardFreq spans 0-200 Hz where 0 = OFF (no band-split); include the OFF end.
     randomizeFloatParam("subGuardFreq", 0.0f, DSPConstants::SUBGUARD_FREQ_MAX);
-    randomizeChoiceParam("clipType", 7);
+    // The engine stays as it is; whichever one plays rolls. On NAM (a profile loaded or on
+    // its way, switch on NAM) a different profile from the library loads, through the same
+    // path as the browser arrows, so the card names it. On CLIP the clip type rolls and
+    // profiles are left alone. As with the legacy filter, the hidden one stays put.
+    const auto profileStatus = audioProcessor.getProfileStatus();
+    const bool onNam = audioProcessor.isProfileEnabled()
+                    && (profileStatus.loading || profileStatus.name.isNotEmpty());
+    if (onNam)
+    {
+        if (! isParameterLocked("namProfile"))
+        {
+            ProfileLibrary::Position where;
+            const auto current = profileStatus.path.isNotEmpty() ? juce::File(profileStatus.path) : juce::File();
+            const auto pick = audioProcessor.getProfileLibrary().pickRandom(current, random, &where);
+            if (pick != juce::File())   // an emptied library keeps what is loaded
+                loadLibraryProfile(pick, 1, where);
+        }
+    }
+    else
+    {
+        randomizeChoiceParam("clipType", 7);
+    }
     randomizeFloatParam("distMix", 0.0f, 100.0f);
     randomizeFloatParam("tone", 2000.0f, 20000.0f);
     randomizeFloatParam("waveshaperMix", 0.0f, 100.0f);

@@ -9,6 +9,7 @@ Full development history, newest first.
 **UI**
 - **"Anti-Alias" is now called "Smooth Tone".** The Settings switch never touched aliasing (the oversampler handles that); it moves the Tone filter after the waveshaper, so the filter also tames the harmonics the waveshaper adds. Only the label changed: sessions, presets and automation are unaffected, and it still defaults to off.
 - **The Standalone app has an icon**: the Monolit Beatz mark.
+- **Randomize rolls NAM profiles.** On NAM it loads a different profile from your Profiles folder (never the one already playing), and the profile card names it. On CLIP it rolls the clip type as before and leaves the profile alone, so Randomize never switches engines. A new **NAM Profile** entry in the right-click lock menu keeps the profile while the knobs roll.
 
 ---
 

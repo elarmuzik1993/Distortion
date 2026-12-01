@@ -9719,6 +9719,43 @@ void ProfileLibraryTests::runTest()
         expect(ProfileLibrary::profileToResume({}, {}) == juce::File(), "Nothing known: none");
     }
 
+    beginTest("Randomize picks another library profile, uniformly, never the current one");
+    {
+        ScratchFolder scratch("sledge-random");
+        ProfileLibrary library(scratch.dir);
+        juce::Random random(1234);
+        ProfileLibrary::Position where;
+
+        expect(library.pickRandom({}, random, &where) == juce::File(), "Empty library: nothing");
+        expectEquals(where.index, -1);
+
+        const auto a = scratch.write("a.nam", "a");
+        expect(library.pickRandom(a, random) == a, "One profile: that one, there is no other");
+
+        const auto b = scratch.write("b.nam", "b");
+        const auto c = scratch.write("sub/c.nam", "c");
+        const auto outside = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("x.nam");
+        const juce::Array<juce::File> all { a, b, c };
+
+        int fromB[3] = {}, fromOutside[3] = {};
+        bool positionsMatch = true;
+        constexpr int draws = 3000;
+        for (int i = 0; i < draws; ++i)
+        {
+            const auto pick = library.pickRandom(b, random, &where);
+            positionsMatch = positionsMatch && where.index == all.indexOf(pick) && where.count == 3;
+            ++fromB[all.indexOf(pick)];
+            ++fromOutside[all.indexOf(library.pickRandom(outside, random))];
+        }
+        expectEquals(fromB[1], 0, "Never the current profile");
+        expect(positionsMatch, "Position from the same read");
+        // Uniform over the others: about half each, and about a third each from outside.
+        expect(std::abs(fromB[0] - draws / 2) < draws / 10 && std::abs(fromB[2] - draws / 2) < draws / 10,
+               "Both other profiles come up about equally");
+        for (int n : fromOutside)
+            expect(std::abs(n - draws / 3) < draws / 10, "From outside the library every profile can come up");
+    }
+
     beginTest("Steps wrap at both ends and start from an end outside the library");
     {
         ScratchFolder scratch("sledge-library");

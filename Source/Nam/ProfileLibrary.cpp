@@ -50,6 +50,31 @@ juce::File ProfileLibrary::step(const juce::File& current, int delta, Position* 
     return next >= 0 ? files[next] : juce::File();
 }
 
+juce::File ProfileLibrary::pickRandom(const juce::File& current, juce::Random& random, Position* where) const
+{
+    const auto files = list();
+    const int count = files.size();
+    int next = -1;
+    if (count == 1)
+        next = 0;
+    else if (count > 1)
+    {
+        const int index = files.indexOf(current);
+        if (index < 0)
+            next = random.nextInt(count);
+        else
+        {
+            // Draw from the other count - 1 and skip over the current one.
+            next = random.nextInt(count - 1);
+            if (next >= index)
+                ++next;
+        }
+    }
+    if (where != nullptr)
+        *where = { next, count };
+    return next >= 0 ? files[next] : juce::File();
+}
+
 ProfileLibrary::Position ProfileLibrary::positionOf(const juce::File& file) const
 {
     const auto files = list();

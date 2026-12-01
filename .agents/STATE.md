@@ -13,7 +13,10 @@
 - Branch `feat/smooth-tone-label-app-icon` (unreleased, CHANGELOG "Unreleased"): Settings
   "Anti-Alias" relabelled "Smooth Tone" (param `waveshaperClean` unchanged, default off); the
   Standalone gets `Resources/AppIcon.png` (`ICON_BIG`), the website favicon's mark redrawn at
-  1024 px from `images/distortion-logo.png` (favicon.ico is only 64 px).
+  1024 px from `images/distortion-logo.png` (favicon.ico is only 64 px). Randomize on NAM loads
+  a random other library profile (`ProfileLibrary::pickRandom`), on CLIP rolls the clip type;
+  never switches engines (owner's choice); lock `namProfile`. The editor path has no test and
+  has not been clicked yet (no profiles on the owner's Mac).
 - Bug-report backend live from `supabase/` (deployed 2026-11-30): `report` stores each report and
   posts a Discord alert, with rate limits, alert caps and retry; `ping` stores launch pings.
   `report?health` was all ok after the deploy. Details: `AGENTS.md`, Diagnostics.
