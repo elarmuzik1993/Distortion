@@ -45,8 +45,11 @@
    active presets 3.3-4.4% of one core per instance (Bass Driver heaviest), bypass 0.26%, 96 kHz
    6.7%. Time Profiler (`xctrace`): `SubGuardSplitter::runHalf` is 33% of CPU with Sub Guard on
    and 44% with it OFF (it runs warm in double at the oversampled rate, 4 halves x 2 sections x
-   2 channels); the 4x up/down sampler ~20-24%; per-sample log10f/pow/exp10f ~4%. Cheapest win:
-   run L and R together (NEON/SSE float64x2) in `runHalf`; bigger: base-rate low band.
+   2 channels); the 4x up/down sampler ~20-24%; per-sample log10f/pow/exp10f ~4%.
+   Fixed on the branch: the splitter's sections now run in one sample loop (six recursions
+   overlap instead of six serial passes), bit-identical renders (6 cases byte-compared), 24-32%
+   less CPU in total (drive 70: 3.3% -> 2.2%; Bass Driver 4.4% -> 3.3%); Sub Guard now ~18%,
+   the 4x sampler ~35% is the top cost. Next if needed: base-rate low band (sound change).
 7. Website: Windows exe + zip, Linux tarball, macOS ZIP and `.pkg` now. Add GPL source,
    checksums, guide. The first properly ad-hoc signed macOS build is the next release; check it.
 

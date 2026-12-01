@@ -6,6 +6,9 @@ Full development history, newest first.
 
 ## Unreleased
 
+**Audio**
+- **About a quarter to a third less CPU.** Sub Guard's crossover, which runs on every block even while Sub Guard is off, now processes its filter stages together instead of one after another. The sound is unchanged, bit for bit. Measured on an Apple Silicon Mac at 48 kHz: 3.3% → 2.2% of one core at drive 70, 4.4% → 3.3% for Bass Driver.
+
 **UI**
 - **"Anti-Alias" is now called "Smooth Tone".** The Settings switch never touched aliasing (the oversampler handles that); it moves the Tone filter after the waveshaper, so the filter also tames the harmonics the waveshaper adds. Only the label changed: sessions, presets and automation are unaffected, and it still defaults to off.
 - **The Standalone app has an icon**: the Monolit Beatz mark.

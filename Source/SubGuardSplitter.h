@@ -107,6 +107,19 @@ private:
 
     static void writeSection(Coeffs& dest, double sampleRate, double cutoffHz, double q, bool highPass) noexcept;
     void updateCoefficients(float freq) noexcept;
+    static_assert(kSectionsPerHalf == 2, "process and runHalf unroll two sections per half");
+
+    // One sample through one section (TDF-II). Every section goes through this one
+    // expression, so the arithmetic, and the compiler's FMA contraction of it, is the same
+    // wherever it runs.
+    static inline double section(const Coeffs& k, State& s, double x) noexcept
+    {
+        const double y = k.b0 * x + s.s1;
+        s.s1 = k.b1 * x - k.a1 * y + s.s2;
+        s.s2 = k.b2 * x - k.a2 * y;
+        return y;
+    }
+
     static void runHalf(const std::array<Coeffs, kSectionsPerHalf>& c, Half& state,
                         float* data, size_t numSamples) noexcept;
 
