@@ -90,7 +90,14 @@ are free to download online.
   Randomize leaves them alone (you can also right-click a knob to lock it). It keeps
   the engine you are on: on **NAM** it loads a different profile from your Profiles
   folder, on **CLIP** it picks a clip type and leaves your profile alone. Lock
-  **NAM Profile** to keep the profile while the knobs roll.
+  **NAM Profile** to keep the profile while the knobs roll. It also draws an EQ
+  curve (a tilt, smile, scoop, peak, notch or "telephone" band, or flat); lock
+  **EQ Curve** to keep yours. The EQ's power button is left as it is.
+- **◀ ▶** (under Randomize): back and forward through your rolls. Anything you
+  tweaked on a roll is kept when you come back to it. Locked controls stay put.
+- **Mutate**: a small random step from the current sound, for refining a roll you
+  like. Knobs move a little; switches change only now and then; the profile never
+  changes.
 - **Gear**: opens Settings.
 - **Scope, XY and EQ buttons**: show or hide the oscilloscope, and turn the XY Morph pad or
   the graphic EQ on or off (only one of the two at a time).

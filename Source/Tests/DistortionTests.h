@@ -1184,6 +1184,14 @@ public:
     void runTest() override;
 };
 
+// Randomize: the roll (locks, ranges, engines), EQ shapes, Mutate and the history.
+class RandomizeTests : public juce::UnitTest
+{
+public:
+    RandomizeTests() : UnitTest("Randomize", TestCategories::Parameters) {}
+    void runTest() override;
+};
+
 // Force static test registration
 inline void registerAllTests()
 {
@@ -1252,6 +1260,7 @@ inline void registerAllTests()
     static ProfileLibraryTests profileLibraryTests;
     static ProfileCardAnimationTests profileCardAnimationTests;
     static XYPadFeedbackTests xyPadFeedbackTests;
+    static RandomizeTests randomizeTests;
 }
 
 #endif // JUCE_DEBUG

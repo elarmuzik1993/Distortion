@@ -25,6 +25,7 @@
 #include "Diagnostics/PingSender.h"
 #include "Nam/NamProfile.h"
 #include "Nam/ProfileLibrary.h"
+#include "RandomizeHistory.h"
 
 //==============================================================================
 // DSP Constants - Centralized configuration for audio processing algorithms
@@ -373,6 +374,10 @@ public:
     ProfileLibrary getProfileLibrary() const;
     void setProfileLibraryRoot(const juce::File& root);
 
+    // Randomize / Mutate back and forward. Here rather than in the editor so it
+    // outlives the window. Message thread only; never saved with the session.
+    RandomizeHistory& getRandomizeHistory() noexcept { return randomizeHistory; }
+
     // The profile a new instance starts with: the last one chosen in an editor,
     // read from settings.xml (lastProfile, unless Settings > Recall Profile is
     // off) by plugin and standalone builds only. It loads at the first
@@ -631,6 +636,8 @@ private:
     float currentSampleRate = 44100.0f;
 
     // Per-instance random generators (NOT static to avoid multi-instance bugs)
+    RandomizeHistory randomizeHistory;   // message thread only, see getRandomizeHistory
+
     juce::Random distortionRandom;
     juce::Random waveshaperRandom;
 
