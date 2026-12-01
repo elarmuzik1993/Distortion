@@ -2,7 +2,14 @@
 
 ## Now
 - v2.5.0 released 2026-11-25 (tag `v2.5.0`; notes = `CHANGELOG.md` v2.5). CI macOS: `macos-15`,
-  JUCE patched (`cmake/PatchJuce.cmake`), ad-hoc signed with no Developer ID (never run on a Mac).
+  JUCE patched (`cmake/PatchJuce.cmake`), ad-hoc signed with no Developer ID.
+- 2026-12-01, first Mac pass (macOS 27.2.1, Apple Silicon, Xcode 27.2): a local arm64 Debug build
+  passes `verify.sh` (4584, golden audio included) and `auval`. The v2.5.0 release `.pkg`
+  (checksum ok) installs through Open Anyway; License / Read Me panes and Customize are fine; all
+  three formats land root-owned with no quarantine (no `xattr` step needed); the app opens; Reaper
+  runs the plugin; `auval` passes on the installed AU. Its bundles' signatures are broken (VST3
+  seal invalid, AU/app "not signed at all": the ad-hoc step `66ad3dc` postdates the tag), yet
+  nothing refused them here. Logic not tried.
 - Bug-report backend live from `supabase/` (deployed 2026-11-30): `report` stores each report and
   posts a Discord alert, with rate limits, alert caps and retry; `ping` stores launch pings.
   `report?health` was all ok after the deploy. Details: `AGENTS.md`, Diagnostics.
@@ -19,13 +26,13 @@
 3. Owner, post-release listening: CLIP / NAM flip on a bass with a large capture (no click);
    EXTREME +9 dB on clip types and NAM; EQ end dots (HP/LP sweep, all -24 dB = band-pass).
 4. Owner, one Release host pass: EQ at zero drive, v2.3 sessions, `.nam` drag and drop, XY pad,
-   profile browser, installers incl. interactive upgrade, unsigned macOS `.pkg` via Open Anyway
-   on macOS 15 (Standalone `xattr` step too?); an ASIO standalone pass.
+   profile browser, Windows installer incl. interactive upgrade, macOS `.pkg` upgrade over
+   v2.5.0, Logic (AU); an ASIO standalone pass. (macOS `.pkg` fresh install: done 2026-12-01.)
 5. Owner: NAM calibrated files; 12 dBu as a setting?; then drop "prototype" or label it beta.
 6. Owner: Sub Guard listening; re-voice Hard Clip, 808 Safe, Vocal Warmth, EXTREME, Bass Driver,
    Lo-Fi Crush, Diode Bite at 100-150 Hz; rename PRESERVE/CONTROL/AGGRO; measure Release CPU.
-7. Website: Windows exe + zip, Linux tarball, macOS ZIP now; `.pkg` after Next 4. Add GPL source,
-   checksums, guide. Check the ad-hoc signed macOS ZIP loads on a real Mac.
+7. Website: Windows exe + zip, Linux tarball, macOS ZIP and `.pkg` now. Add GPL source,
+   checksums, guide. The first properly ad-hoc signed macOS build is the next release; check it.
 
 ## Decisions
 - v2.5.0 shipped before the owner's checks (owner, 2026-11-25). No Apple Developer ID (cost).
@@ -38,6 +45,10 @@
 - Backend: locks untested in parallel; a failed alert waits for the next report; one lost mid-send.
 - v2.4.0 sessions with EQ dot 0 or 30 below 0 dB hear a HP / LP now (no migration; in changelog).
 - A `JUCE_PATH` / `../JUCE` checkout is unpatched: a Mac on Xcode 16 needs the fetched JUCE.
+  The owner's Mac has JUCE 9.0.6 at `../JUCE`, which CMake would take silently; its build uses
+  `-DJUCE_PATH=$PWD/build/_juce/JUCE` (7.0.12, patched by hand). A fresh `build/` loses that.
+- Local macOS builds are not re-signed: re-sign (`codesign --force --deep --sign -`) before
+  installing, or the seal is broken by the post-build licence copy.
 - No test proves a re-enabled profile starts from rest. Crossing drive 0.5% jumps ~1.7x peak.
 - EQ refit ~97 µs per block while a dot moves; 36 dB jumps ring ~8.6 dB.
 - `verify.sh` never builds the editor (use `DistortionUiSnapshot`). Legacy switch may click.
