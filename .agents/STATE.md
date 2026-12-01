@@ -52,8 +52,14 @@
    the 4x sampler ~35% is the top cost. Next if needed: base-rate low band (sound change).
    Sanitizers, 2026-12-01 (macOS arm64, Debug -O1, `DistortionTests`, all 408 cases): TSan and
    ASan+UBSan both clean, 4626 assertions pass, zero reports; positive controls fired. Apple's
-   ASan has no leak checker (use Instruments Leaks). Not covered: the editor, timers vs the host
-   thread, the destructor `stopTimer()` risk; that needs a TSan plugin under pluginval.
+   ASan has no leak checker (use Instruments Leaks). Then pluginval 1.0.4 built from source
+   with TSan (the installed one is hardened, so no DYLD injection) on a TSan VST3, strictness 10,
+   GUI tests on: 1 normal run SUCCESS + 5 randomised repeats, zero TSan reports. The repeats
+   fail "Plugin state restoration" on bool params only: with --randomise an earlier test leaves a
+   bool at a raw 0.77 that no state can hold (JUCE keeps raw bool values); a pluginval artefact,
+   not a Sledge bug, and CI's normal order passes. Limits: on macOS the message thread is the
+   main thread, so Linux's timer-on-a-background-thread race (#44, destructor `stopTimer()`)
+   cannot show here; that needs a TSan run on Linux.
 7. Website: Windows exe + zip, Linux tarball, macOS ZIP and `.pkg` now. Add GPL source,
    checksums, guide. The first properly ad-hoc signed macOS build is the next release; check it.
 
