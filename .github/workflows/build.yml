@@ -150,6 +150,20 @@ jobs:
       run: |
         build/DistortionTests_artefacts/${{ env.BUILD_TYPE }}/DistortionTests.exe
 
+    # Per-block timing on this platform (scripts/bench.py). A shared runner's timings swing
+    # 10-30%, so this only reports, to the job summary; the gate is the instruction count
+    # on Linux. The build step is not continue-on-error, so a bench that stops compiling fails.
+    - name: Build Benchmark
+      run: |
+        cmake --build build --config ${{ env.BUILD_TYPE }} --target DistortionBench -j
+
+    - name: Benchmark (timing, report only)
+      shell: bash
+      continue-on-error: true
+      run: |
+        build/DistortionBench_artefacts/${{ env.BUILD_TYPE }}/DistortionBench.exe --quick --seconds 3 --json bench.json
+        python scripts/bench.py table bench.json --markdown >> "$GITHUB_STEP_SUMMARY"
+
     # pluginval is pinned rather than tracked at 'latest'. An unpinned validator
     # changes underneath the pipeline, so a red run cannot be told apart from a
     # tool bump and a green one is not reproducible. v1.0.4 is byte-identical to
@@ -390,6 +404,38 @@ jobs:
       run: |
         ./build/DistortionTests_artefacts/${{ env.BUILD_TYPE }}/DistortionTests
 
+    - name: Build Benchmark
+      run: |
+        cmake --build build --config ${{ env.BUILD_TYPE }} --target DistortionBench -j$(nproc)
+
+    - name: Benchmark (timing, report only)
+      continue-on-error: true
+      run: |
+        ./build/DistortionBench_artefacts/${{ env.BUILD_TYPE }}/DistortionBench --quick --seconds 3 --json bench.json
+        python scripts/bench.py table bench.json --markdown >> "$GITHUB_STEP_SUMMARY"
+
+    # The performance gate: instructions executed per [gate] scenario under callgrind,
+    # against bench/instructions-baseline.json. Counts are deterministic where timings on
+    # a shared runner are not. Fails above +3%; a missing baseline, or one from another
+    # compiler (a runner image update), only reports. Refresh the baseline from the
+    # bench-instructions artifact. See scripts/bench_instructions.py.
+    - name: Performance gate (instruction count)
+      run: |
+        sudo apt-get install -y valgrind
+        python scripts/bench_instructions.py \
+          --bench ./build/DistortionBench_artefacts/${{ env.BUILD_TYPE }}/DistortionBench \
+          --baseline bench/instructions-baseline.json \
+          --write-baseline bench-instructions.json
+
+    - name: Upload instruction counts
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bench-instructions
+        path: bench-instructions.json
+        if-no-files-found: ignore
+        retention-days: 30
+
     # Pinned validator - see the note in build-windows.
     - name: Validate with pluginval (strictness 10)
       run: |
@@ -531,6 +577,17 @@ jobs:
     - name: Run Tests
       run: |
         ./build/DistortionTests_artefacts/${{ env.BUILD_TYPE }}/DistortionTests
+
+    - name: Build Benchmark
+      run: |
+        cmake --build build --config ${{ env.BUILD_TYPE }} --target DistortionBench -j3
+
+    # Runs the runner's native slice (arm64) of the universal binary.
+    - name: Benchmark (timing, report only)
+      continue-on-error: true
+      run: |
+        ./build/DistortionBench_artefacts/${{ env.BUILD_TYPE }}/DistortionBench --quick --seconds 3 --json bench.json
+        python scripts/bench.py table bench.json --markdown >> "$GITHUB_STEP_SUMMARY"
 
     - name: Verify universal binaries
       run: |

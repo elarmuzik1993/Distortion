@@ -500,6 +500,59 @@ target_link_libraries(DistortionRender
 )
 
 # ============================================================================
+# DistortionBench: per-block CPU timing and the CI instruction-count gate's
+# measured region (Source/Tools/BenchHarness.cpp, scripts/bench_ab.py,
+# scripts/bench_instructions.py). Build it in Release.
+# ============================================================================
+juce_add_console_app(DistortionBench
+    COMPANY_NAME "Monolit Beatz"
+    BUNDLE_ID "com.monolitbeatz.MonolitDistortionBench"
+    PRODUCT_NAME "DistortionBench"
+)
+
+target_sources(DistortionBench PRIVATE
+    ${PLUGIN_SOURCES}
+    Source/Tools/BenchHarness.cpp
+)
+distortion_use_git_version(DistortionBench)
+
+juce_generate_juce_header(DistortionBench)
+
+target_compile_definitions(DistortionBench
+    PRIVATE
+        JucePlugin_Name="Distortion"
+        JucePlugin_IsSynth=0
+        JucePlugin_WantsMidiInput=0
+        JucePlugin_ProducesMidiOutput=0
+        JucePlugin_IsMidiEffect=0
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_STRICT_REFCOUNTEDPOINTER=1
+        JUCE_STANDALONE_APPLICATION=1
+)
+
+target_link_libraries(DistortionBench
+    PRIVATE
+        DistortionData
+        nam_core
+        juce::juce_audio_basics
+        juce::juce_audio_devices
+        juce::juce_audio_formats
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+        juce::juce_core
+        juce::juce_data_structures
+        juce::juce_dsp
+        juce::juce_events
+        juce::juce_graphics
+        juce::juce_gui_basics
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+# ============================================================================
 # DistortionUiSnapshot
 # Headless tool that paints the real PluginEditor into PNGs at every window
 # scale, with no host window to shift or clip it. See Source/Tools/UiSnapshot.cpp.
