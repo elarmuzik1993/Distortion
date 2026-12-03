@@ -10,7 +10,8 @@
 // plus the NAM profile playing then (empty on CLIP). The cursor is the entry the
 // sound came from. Before moving, the cursor's entry is overwritten with the live
 // sound, so tweaks made on a roll are kept: back, then forward, returns to the roll
-// as tweaked, not as rolled. A roll after going back drops the entries ahead.
+// as tweaked, not as rolled. A roll after going back drops the entries ahead; a roll
+// that changed nothing (everything locked) is not a step at all.
 //
 // Owned by the processor, so it outlives the editor window (hosts close and reopen
 // it all the time). Message thread only; nothing here touches audio.
@@ -34,6 +35,8 @@ public:
     // A roll took the sound from `before` to `after`.
     void record(const Snapshot& before, const Snapshot& after)
     {
+        if (before == after)
+            return;
         if (entries.empty())
         {
             entries.push_back(before);

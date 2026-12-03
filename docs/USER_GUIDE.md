@@ -96,8 +96,8 @@ are free to download online.
 - **◀ ▶** (under Randomize): back and forward through your rolls. Anything you
   tweaked on a roll is kept when you come back to it. Locked controls stay put.
 - **Mutate**: a small random step from the current sound, for refining a roll you
-  like. Knobs move a little; switches change only now and then; the profile never
-  changes.
+  like. Knobs move a little; switches change only now and then, and so does Sub
+  Guard turning on or off; the profile never changes.
 - **Gear**: opens Settings.
 - **Scope, XY and EQ buttons**: show or hide the oscilloscope, and turn the XY Morph pad or
   the graphic EQ on or off (only one of the two at a time).

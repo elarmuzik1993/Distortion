@@ -14,7 +14,10 @@
 // is a file, not a parameter, and the editor rolls it on the NAM engine only.
 namespace Randomizer
 {
-    enum class Kind { Continuous, Choice, Toggle };
+    // SubGuard is Sub Guard's knob: continuous, but its bottom is OFF and it snaps
+    // (SubGuardKnob). Mutate switches it on or off like a toggle and moves it only
+    // while it stays on.
+    enum class Kind { Continuous, Choice, Toggle, SubGuard };
 
     struct Target
     {
@@ -83,8 +86,13 @@ namespace Randomizer
         {
             continuous("shape", -70.0f, 70.0f);
         }
-        // 0 = OFF (no band-split); the OFF end is included.
-        continuous("subGuardFreq", 0.0f, DSPConstants::SUBGUARD_FREQ_MAX);
+        // 0 = OFF (no band-split); the OFF end is included. Rolled across the whole knob and
+        // put where the knob settles (OFF at or below 25 Hz, the detents), as v2.5's knob
+        // did after the fact, so the editor never writes a roll a second time.
+        if (! locked("subGuardFreq"))
+            out.push_back({ "subGuardFreq",
+                            SubGuardKnob::snap(random.nextFloat() * DSPConstants::SUBGUARD_FREQ_MAX),
+                            Kind::SubGuard });
         if (options.rollClipType)
             choice("clipType", 7);
         continuous("distMix", 0.0f, 100.0f);
@@ -124,7 +132,8 @@ namespace Randomizer
     }
 
     // A small step from where the sound is: `fresh` is a full roll with the same
-    // options, `current` reads a parameter's present plain value.
+    // options, `current` reads a parameter's present plain value. Sub Guard moves like
+    // a knob while it stays on; switching it on or off is as rare as a toggle flipping.
     inline Roll mutate(const Roll& fresh, const std::function<float(const juce::String&)>& current,
                        juce::Random& random,
                        float amount = kMutateAmount, float switchChance = kMutateSwitchChance)
@@ -137,6 +146,8 @@ namespace Randomizer
             float value = now;
             if (t.kind == Kind::Continuous)
                 value = now + (t.value - now) * amount;
+            else if (t.kind == Kind::SubGuard && SubGuardKnob::isOn(now) && SubGuardKnob::isOn(t.value))
+                value = SubGuardKnob::snap(now + (t.value - now) * amount);
             else if (random.nextFloat() < switchChance)
                 value = t.value;
             out.push_back({ t.id, value, t.kind });

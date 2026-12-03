@@ -124,7 +124,7 @@ namespace EqShapes
             case Shape::Telephone:
             {
                 // The end dots as filters (6 dB below 0 per octave inward) plus a mid bump.
-                dots[0] = -between(12.0f, 24.0f);                       // high-pass 160 .. 320 Hz
+                dots[0] = -between(18.0f, 24.0f);                       // high-pass 160 .. 320 Hz
                 dots[EQ_LP_BAND] = -between(6.0f, 18.0f);               // low-pass 2.5 .. 10 kHz
                 const float bump = between(2.0f, 6.0f);
                 for (int i = 1; i < EQ_LP_BAND; ++i)

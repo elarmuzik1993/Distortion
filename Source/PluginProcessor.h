@@ -326,10 +326,16 @@ public:
     {
         juce::String name;                // loaded profile, empty when none
         juce::String path;                // requested file (kept if loading failed)
+        juce::String loadedPath;          // the file `name` came from; a failed load leaves it
         juce::String error;               // last load error, empty if none
         juce::String fingerprint;         // ProfileLibrary::fingerprint of the file; the session's until a load succeeds
         double expectedSampleRate = 0.0;  // the rate the profile was trained at
         bool loading = false;
+
+        // The profile the engine has or is about to have: the one loading, else the
+        // one loaded. Not `path`: after a failed load that names the broken file
+        // while the old profile plays on.
+        juce::String currentPath() const { return loading ? path : loadedPath; }
     };
 
     // Message thread. Loads on a background thread; the timer then installs it:

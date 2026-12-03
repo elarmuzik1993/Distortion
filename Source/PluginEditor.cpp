@@ -309,20 +309,13 @@ PluginEditor::PluginEditor(PluginProcessor& p)
         return text;
     };
 
-    // Snap to nearest point when value changes
+    // Snap to OFF and the preset frequencies when the value changes. Randomize lands on
+    // the same points (SubGuardKnob::snap), so a roll never needs this second write.
     subGuardSlider.onValueChange = [this]() {
-        double v = subGuardSlider.getValue();
-
-        // Snap to OFF if very low (creates discrete OFF position)
-        if (v <= 25.0) {
-            subGuardSlider.setValue(0.0);
-            return;
-        }
-
-        // Snap to preset frequencies
-        if (std::abs(v - 60.0) <= 8.0) subGuardSlider.setValue(60.0);
-        else if (std::abs(v - 100.0) <= 8.0) subGuardSlider.setValue(100.0);
-        else if (std::abs(v - 150.0) <= 8.0) subGuardSlider.setValue(150.0);
+        const float v = (float) subGuardSlider.getValue();
+        const float snapped = SubGuardKnob::snap(v);
+        if (! juce::exactlyEqual(snapped, v))
+            subGuardSlider.setValue(snapped);
     };
 
     addAndMakeVisible(clipTypeComboBox);
@@ -1747,9 +1740,9 @@ void PluginEditor::loadLibraryProfile(const juce::File& file, int direction,
 {
     const auto status = audioProcessor.getProfileStatus();
     // Already loaded or on its way (a one-profile library, a repeated pick): just
-    // say so, rather than loading it again.
-    const bool held = file.getFullPathName() == status.path
-                   && (status.loading || status.name.isNotEmpty());
+    // say so, rather than loading it again. Not while an error shows: then a click
+    // retries the file that failed, or reloads the one still playing, which clears it.
+    const bool held = status.error.isEmpty() && file.getFullPathName() == status.currentPath();
     if (! held)
         audioProcessor.loadProfileAsync(file);
     pendingLastProfile = file;
@@ -1763,10 +1756,10 @@ void PluginEditor::rememberLastProfile()
     const auto status = audioProcessor.getProfileStatus();
     if (status.loading && status.path == pendingLastProfile.getFullPathName())
         return;   // still on its way
-    // Loaded: new instances start with it. Failed, or replaced by a session or a
-    // clear meanwhile: nothing to remember.
-    if (status.path == pendingLastProfile.getFullPathName() && status.name.isNotEmpty())
-        writeSettingsAttribute("lastProfile", status.path);
+    // Loaded: new instances start with it. Failed (the old profile plays on), or
+    // replaced by a session or a clear meanwhile: nothing to remember.
+    if (status.loadedPath == pendingLastProfile.getFullPathName())
+        writeSettingsAttribute("lastProfile", status.loadedPath);
     pendingLastProfile = juce::File();
 }
 
@@ -1981,9 +1974,10 @@ RandomizeHistory::Snapshot PluginEditor::captureRandomizeSnapshot() const
     for (const auto& id : Randomizer::allIds())
         if (auto* param = audioProcessor.parameters.getParameter(id))
             snapshot.values[id] = param->getValue();
-    const auto status = audioProcessor.getProfileStatus();
-    if (audioProcessor.isProfileEnabled() && (status.loading || status.name.isNotEmpty()))
-        snapshot.profilePath = status.path;
+    // The profile heard (or on its way), never a file that failed to load: Randomize
+    // picks a different one from it, and back / forward return to it.
+    if (audioProcessor.isProfileEnabled())
+        snapshot.profilePath = audioProcessor.getProfileStatus().currentPath();
     return snapshot;
 }
 

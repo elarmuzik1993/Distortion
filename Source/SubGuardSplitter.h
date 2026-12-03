@@ -14,6 +14,28 @@ namespace DSPConstants
     constexpr float SUBGUARD_SWITCH_TIME_S = 0.015f;          // 15ms on/off weight ramp
 }
 
+// Where the Sub Guard knob settles: OFF at or below 25 Hz, and detents at 60, 100 and
+// 150 Hz (PRESERVE / CONTROL / AGGRO) that catch anything within 8 Hz. The editor snaps
+// a turned knob with this, and Randomize lands on it, so a roll is never written twice.
+namespace SubGuardKnob
+{
+    constexpr float OFF_AT_OR_BELOW_HZ = 25.0f;
+    constexpr float DETENT_REACH_HZ = 8.0f;
+    constexpr std::array<float, 3> DETENTS_HZ { 60.0f, 100.0f, 150.0f };
+
+    inline float snap(float hz) noexcept
+    {
+        if (hz <= OFF_AT_OR_BELOW_HZ)
+            return 0.0f;
+        for (const float detent : DETENTS_HZ)
+            if (std::abs(hz - detent) <= DETENT_REACH_HZ)
+                return detent;
+        return hz;
+    }
+
+    inline bool isOn(float hz) noexcept { return hz > OFF_AT_OR_BELOW_HZ; }
+}
+
 /**
     The Sub Guard crossover: one 8th-order Linkwitz-Riley (LR48) split around the drive,
     in the oversampled domain, at every frequency.

@@ -8217,6 +8217,39 @@ void NamProfileTests::runTest()
         expect(! containsInvalidSamples(out), "Built-in path still runs");
     }
 
+    beginTest("A failed load leaves the profile still playing as the current one");
+    {
+        PluginProcessor processor;
+        prepareForProfileTest(processor);
+        const auto good = namTestModel("wavenet.nam");
+        expect(processor.loadProfileBlocking(good), "wavenet.nam loads");
+        expect(settle(processor), "and goes in");
+        auto status = processor.getProfileStatus();
+        expectEquals(status.loadedPath, good.getFullPathName());
+        expectEquals(status.currentPath(), good.getFullPathName(), "Current: the loaded profile");
+
+        auto garbage = juce::File::createTempFile(".nam");
+        garbage.replaceWithText("{ not a model");
+        expect(! processor.loadProfileBlocking(garbage), "Malformed file fails");
+        status = processor.getProfileStatus();
+        expectEquals(status.name, juce::String("wavenet"), "The old profile plays on");
+        expectEquals(status.path, garbage.getFullPathName(), "The request is kept for the next save");
+        expectEquals(status.loadedPath, good.getFullPathName(), "The loaded file is unchanged");
+        expectEquals(status.currentPath(), good.getFullPathName(),
+                     "Randomize, the history and the browser see the profile still playing");
+        garbage.deleteFile();
+
+        processor.clearProfile();
+        status = processor.getProfileStatus();
+        expect(status.loadedPath.isEmpty() && status.currentPath().isEmpty(), "A clear leaves no current profile");
+
+        PluginProcessor::ProfileStatus onItsWay;
+        onItsWay.loading = true;
+        onItsWay.path = "b.nam";
+        onItsWay.loadedPath = "a.nam";
+        expectEquals(onItsWay.currentPath(), juce::String("b.nam"), "While loading: the one on its way");
+    }
+
     beginTest("A session remembers the profile by path and restores it");
     {
         juce::MemoryBlock saved;
@@ -10452,8 +10485,17 @@ void RandomizeTests::runTest()
         expect(everyShape, "Every shape comes up");
 
         juce::Random again(5);
-        const auto tel = EqShapes::make(EqShapes::Shape::Telephone, again);
-        expect(tel[0] < -6.0f && tel[EQ_LP_BAND] < -3.0f, "Telephone switches on both end filters");
+        bool telephoneBand = true;
+        for (int i = 0; i < 200; ++i)
+        {
+            const auto tel = EqShapes::make(EqShapes::Shape::Telephone, again);
+            const double hp = GraphicEqCurve::edgeCutoffHz(true, tel[0], 48000.0);
+            const double lp = GraphicEqCurve::edgeCutoffHz(false, tel[EQ_LP_BAND], 48000.0);
+            telephoneBand = telephoneBand && GraphicEqCurve::edgeOn(true, tel[0], 48000.0)
+                         && GraphicEqCurve::edgeOn(false, tel[EQ_LP_BAND], 48000.0)
+                         && hp >= 159.9 && hp <= 320.1 && lp >= 2499.0 && lp <= 10001.0;
+        }
+        expect(telephoneBand, "Telephone: a high-pass at 160-320 Hz and a low-pass at 2.5-10 kHz");
     }
 
     beginTest("Mutate moves a fifth of the way, and switches choices only sometimes");
@@ -10478,6 +10520,47 @@ void RandomizeTests::runTest()
         for (int i = 0; i < 2000; ++i)
             switched += mutate(fresh, current, random)[1].value == 5.0f ? 1 : 0;
         expect(std::abs(switched - 300) < 80, "A choice takes the fresh value about 15% of the time");
+    }
+
+    beginTest("Sub Guard rolls land where its knob settles, and Mutate switches it like a toggle");
+    {
+        expect(SubGuardKnob::snap(25.0f) == 0.0f && SubGuardKnob::snap(25.5f) == 25.5f, "OFF at or below 25 Hz");
+        expect(SubGuardKnob::snap(52.0f) == 60.0f && SubGuardKnob::snap(108.0f) == 100.0f
+                   && SubGuardKnob::snap(151.0f) == 150.0f && SubGuardKnob::snap(51.5f) == 51.5f,
+               "The detents catch 8 Hz either side");
+
+        juce::Random random(11);
+        int rolled = 0, off = 0;
+        bool settled = true;
+        for (int i = 0; i < 4000; ++i)
+            for (const auto& t : roll(random, {}))
+                if (t.id == "subGuardFreq")
+                {
+                    ++rolled;
+                    off += t.value == 0.0f ? 1 : 0;
+                    settled = settled && t.kind == Kind::SubGuard
+                           && juce::exactlyEqual(SubGuardKnob::snap(t.value), t.value);
+                }
+        expectEquals(rolled, 4000);
+        expect(settled, "Every roll is where the knob settles, so the editor never writes it again");
+        expect(std::abs(off - 500) < 100, "OFF about one roll in eight, as v2.5's knob made it");
+
+        auto at = [](float hz) { return [hz](const juce::String&) { return hz; }; };
+        const Roll freshOn { { "subGuardFreq", 120.0f, Kind::SubGuard } };
+        const Roll freshOff { { "subGuardFreq", 0.0f, Kind::SubGuard } };
+        expectWithinAbsoluteError(mutate(freshOn, at(80.0f), random, 0.2f, 0.0f)[0].value, 88.0f, 1.0e-3f,
+                                  "On to on: a fifth of the way");
+        expectEquals(mutate(freshOn, at(88.0f), random, 0.2f, 0.0f)[0].value, 100.0f,
+                     "and onto a detent when it lands within reach");
+        expectEquals(mutate(freshOn, at(0.0f), random, 0.2f, 0.0f)[0].value, 0.0f, "OFF stays OFF unless it switches");
+        expectEquals(mutate(freshOn, at(0.0f), random, 0.2f, 1.0f)[0].value, 120.0f, "Switching on takes the fresh value");
+        expectEquals(mutate(freshOff, at(80.0f), random, 0.2f, 0.0f)[0].value, 80.0f, "On stays on unless it switches");
+        expectEquals(mutate(freshOff, at(80.0f), random, 0.2f, 1.0f)[0].value, 0.0f, "Switching off goes to OFF");
+
+        int switchedOn = 0;
+        for (int i = 0; i < 2000; ++i)
+            switchedOn += mutate(freshOn, at(0.0f), random)[0].value > 0.0f ? 1 : 0;
+        expect(std::abs(switchedOn - 300) < 80, "From OFF, Mutate switches it on about 15% of the time");
     }
 
     beginTest("History goes back and forward, keeps tweaks, and drops what's ahead on a new roll");
@@ -10516,6 +10599,15 @@ void RandomizeTests::runTest()
             capped.record(snap((float) i), snap((float) i + 1.0f));
         expectEquals(capped.size(), RandomizeHistory::kMaxEntries);
         expectEquals(capped.position(), RandomizeHistory::kMaxEntries - 1);
+
+        // A roll that changed nothing (everything locked) is not a step.
+        RandomizeHistory still;
+        still.record(snap(0.4f), snap(0.4f));
+        expect(still.size() == 0 && ! still.canGoBack(), "A roll that changes nothing records nothing");
+        still.record(snap(0.4f), snap(0.5f));
+        still.goBack(snap(0.5f));
+        still.record(snap(0.4f), snap(0.4f));
+        expect(still.size() == 2 && still.position() == 0 && still.canGoForward(), "and keeps what's ahead");
     }
 }
 
