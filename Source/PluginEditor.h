@@ -5,6 +5,7 @@
 #include "CyclingComboBox.h"
 #include "FontHelper.h"
 #include "PluginProcessor.h"
+#include "Randomizer.h"
 #include "ProfileCardAnimation.h"
 #include "XYPadFeedback.h"
 
@@ -1133,12 +1134,13 @@ public:
     SettingsContent(juce::AudioProcessorValueTreeState& apvts, SettingsState& state, PluginProcessor& proc)
         : settingsState(state), processor(proc)
     {
-        // Anti-Alias toggle (attached to waveshaperClean parameter)
-        addAndMakeVisible(antiAliasToggle);
-        antiAliasToggle.setButtonText("");
-        antiAliasToggle.setLookAndFeel(&pillLnf);
+        // Smooth Tone toggle (waveshaperClean: tone filter after the waveshaper). Labelled
+        // "Anti-Alias" until 2.5; it never touched aliasing (the oversampler does that).
+        addAndMakeVisible(smoothToneToggle);
+        smoothToneToggle.setButtonText("");
+        smoothToneToggle.setLookAndFeel(&pillLnf);
         cleanModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-            apvts, "waveshaperClean", antiAliasToggle);
+            apvts, "waveshaperClean", smoothToneToggle);
 
         // Oversampling combo
         addAndMakeVisible(oversamplingCombo);
@@ -1306,7 +1308,7 @@ public:
 
     ~SettingsContent() override
     {
-        antiAliasToggle.setLookAndFeel(nullptr);
+        smoothToneToggle.setLookAndFeel(nullptr);
         autoGainToggle.setLookAndFeel(nullptr);
         linearPhaseToggle.setLookAndFeel(nullptr);
         monoInputToggle.setLookAndFeel(nullptr);
@@ -1338,11 +1340,11 @@ public:
         g.fillRect(inner.removeFromTop(1.0f));
         inner.removeFromTop(6.0f);
 
-        // Anti-Alias row label
+        // Smooth Tone row label
         g.setFont(11.0f);
         g.setColour(juce::Colours::white);
         auto aaRow = inner.removeFromTop(20.0f);
-        g.drawText("Anti-Alias", aaRow.removeFromLeft(140.0f), juce::Justification::centredLeft);
+        g.drawText("Smooth Tone", aaRow.removeFromLeft(140.0f), juce::Justification::centredLeft);
         inner.removeFromTop(4.0f);
 
         // Oversampling row label
@@ -1457,10 +1459,10 @@ public:
         inner.removeFromTop(1);
         inner.removeFromTop(6);
 
-        // Anti-Alias row
+        // Smooth Tone row
         auto aaRow = inner.removeFromTop(20);
         aaRow.removeFromLeft(140);
-        antiAliasToggle.setBounds(aaRow.removeFromLeft(50).reduced(0, 2));
+        smoothToneToggle.setBounds(aaRow.removeFromLeft(50).reduced(0, 2));
         inner.removeFromTop(4);
 
         // Oversampling row
@@ -1584,7 +1586,7 @@ private:
         }
     } comboLnf;
 
-    juce::ToggleButton antiAliasToggle;
+    juce::ToggleButton smoothToneToggle;
     juce::ToggleButton autoGainToggle;
     juce::ToggleButton linearPhaseToggle;
     juce::ToggleButton monoInputToggle;
@@ -2712,6 +2714,42 @@ private:
     juce::Button& pill;
 };
 
+// Back / forward through Randomize history: a neon triangle in an outlined cap,
+// matching the Randomize button. Dimmed while there is nowhere to go.
+class RollArrowButton : public juce::Button
+{
+public:
+    explicit RollArrowButton(bool isForward)
+        : juce::Button(isForward ? "Next roll" : "Previous roll"), forward(isForward)
+    {
+        setTooltip(isForward ? "Forward to the next roll" : "Back to the previous roll");
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+
+    void paintButton(juce::Graphics& g, bool highlighted, bool down) override
+    {
+        const juce::Colour neon(0xFFFF0044);
+        const auto b = getLocalBounds().toFloat().reduced(0.5f);
+        const float alpha = ! isEnabled() ? 0.3f : (highlighted || down ? 1.0f : 0.8f);
+        g.setColour(down ? neon.withAlpha(0.35f) : juce::Colours::black);
+        g.fillRoundedRectangle(b, 3.0f);
+        g.setColour(neon.withAlpha(alpha));
+        g.drawRoundedRectangle(b, 3.0f, 1.0f);
+
+        const float h = b.getHeight() * 0.45f;
+        const float w = h * 0.8f;
+        const float cx = b.getCentreX(), cy = b.getCentreY();
+        const float back = forward ? cx - w * 0.5f : cx + w * 0.5f;
+        const float tip  = forward ? cx + w * 0.5f : cx - w * 0.5f;
+        juce::Path triangle;
+        triangle.addTriangle(back, cy - h * 0.5f, tip, cy, back, cy + h * 0.5f);
+        g.fillPath(triangle);
+    }
+
+private:
+    bool forward;
+};
+
 //==============================================================================
 // The CLIP / NAM switch in the empty label slot under the clip column: which
 // engine plays, the clip type or the loaded profile. Two halves in one track,
@@ -3094,6 +3132,11 @@ private:
     };
 
     RandomizeButton randomizeButton;
+    // Under Randomize: back / forward through the history, and Mutate (a small step
+    // from the current sound). See rollRandom / stepRandomizeHistory.
+    RollArrowButton rollBackButton { false };
+    RollArrowButton rollForwardButton { true };
+    juce::TextButton mutateButton;
 
     // Global mix slider (plugin wet/dry)
     juce::Slider globalMixSlider;
@@ -3163,7 +3206,15 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>& attachment,
         const juce::String& paramID);
 
-    void randomizeAllParameters();
+    void randomizeAllParameters() { rollRandom(false); }
+    // Randomize (mutate = false) or Mutate (a step toward a fresh roll), recorded in
+    // the processor's RandomizeHistory.
+    void rollRandom(bool mutate);
+    void stepRandomizeHistory(int delta);
+    RandomizeHistory::Snapshot captureRandomizeSnapshot() const;
+    void applyRandomizeSnapshot(const RandomizeHistory::Snapshot& snapshot, int direction);
+    void setParameterPlain(const juce::String& id, float plainValue);
+    void updateRandomizeHistoryButtons();
     // Shows Shape or the legacy filter in the slot beside Input Gain, as the
     // legacyFilter switch says, and names the LFO's matching target.
     void updateInputStageControls();

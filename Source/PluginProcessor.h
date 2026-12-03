@@ -25,6 +25,7 @@
 #include "Diagnostics/PingSender.h"
 #include "Nam/NamProfile.h"
 #include "Nam/ProfileLibrary.h"
+#include "RandomizeHistory.h"
 
 //==============================================================================
 // DSP Constants - Centralized configuration for audio processing algorithms
@@ -325,10 +326,16 @@ public:
     {
         juce::String name;                // loaded profile, empty when none
         juce::String path;                // requested file (kept if loading failed)
+        juce::String loadedPath;          // the file `name` came from; a failed load leaves it
         juce::String error;               // last load error, empty if none
         juce::String fingerprint;         // ProfileLibrary::fingerprint of the file; the session's until a load succeeds
         double expectedSampleRate = 0.0;  // the rate the profile was trained at
         bool loading = false;
+
+        // The profile the engine has or is about to have: the one loading, else the
+        // one loaded. Not `path`: after a failed load that names the broken file
+        // while the old profile plays on.
+        juce::String currentPath() const { return loading ? path : loadedPath; }
     };
 
     // Message thread. Loads on a background thread; the timer then installs it:
@@ -372,6 +379,10 @@ public:
     // scratch folder.
     ProfileLibrary getProfileLibrary() const;
     void setProfileLibraryRoot(const juce::File& root);
+
+    // Randomize / Mutate back and forward. Here rather than in the editor so it
+    // outlives the window. Message thread only; never saved with the session.
+    RandomizeHistory& getRandomizeHistory() noexcept { return randomizeHistory; }
 
     // The profile a new instance starts with: the last one chosen in an editor,
     // read from settings.xml (lastProfile, unless Settings > Recall Profile is
@@ -631,6 +642,8 @@ private:
     float currentSampleRate = 44100.0f;
 
     // Per-instance random generators (NOT static to avoid multi-instance bugs)
+    RandomizeHistory randomizeHistory;   // message thread only, see getRandomizeHistory
+
     juce::Random distortionRandom;
     juce::Random waveshaperRandom;
 

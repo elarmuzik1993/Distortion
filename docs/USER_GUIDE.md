@@ -87,7 +87,17 @@ are free to download online.
 - **Preset box**: factory presets and your own. Choose **Save Preset...** to save the
   current sound, **Delete Preset...** to remove one of yours.
 - **Randomize**: a random sound to spark ideas. **Right-click** it to lock controls so
-  Randomize leaves them alone (you can also right-click a knob to lock it).
+  Randomize leaves them alone (you can also right-click a knob to lock it). It keeps
+  the engine you are on: on **NAM** it loads a different profile from your Profiles
+  folder, on **CLIP** it picks a clip type and leaves your profile alone. Lock
+  **NAM Profile** to keep the profile while the knobs roll. It also draws an EQ
+  curve (a tilt, smile, scoop, peak, notch or "telephone" band, or flat); lock
+  **EQ Curve** to keep yours. The EQ's power button is left as it is.
+- **◀ ▶** (under Randomize): back and forward through your rolls. Anything you
+  tweaked on a roll is kept when you come back to it. Locked controls stay put.
+- **Mutate**: a small random step from the current sound, for refining a roll you
+  like. Knobs move a little; switches change only now and then, and so does Sub
+  Guard turning on or off; the profile never changes.
 - **Gear**: opens Settings.
 - **Scope, XY and EQ buttons**: show or hide the oscilloscope, and turn the XY Morph pad or
   the graphic EQ on or off (only one of the two at a time).
@@ -147,7 +157,9 @@ An LA-2A-style compressor that evens out the level after the distortion.
 ## Settings (gear button)
 
 **Processing**
-- **Anti-Alias**: a smoother, less harsh distortion order. Off is grittier.
+- **Smooth Tone**: puts the Tone filter after the waveshaper, so it also softens the
+  harmonics the waveshaper adds. Off (default) is grittier. It only matters with Tone
+  turned down. (Called "Anti-Alias" before; aliasing is handled by Oversampling.)
 - **Oversampling**: Off, 2x or 4x (default). Higher sounds cleaner on bright, heavy
   distortion and uses more CPU.
 - **Auto Gain**: keeps the level steady as you change the drive. On by default.
@@ -180,7 +192,7 @@ An LA-2A-style compressor that evens out the level after the distortion.
   The sub stays clean and solid; the distortion adds harmonics you hear on small speakers.
 - **Drums**: Transformer or Tape with Dist Mix around 50% keeps the transient punch.
 - **Vocals**: low Distortion Amount, Tube, Dist Mix 30–50%, Tone around 8–10 kHz.
-- **Too harsh?** Lower Tone, try Shape toward Bark, or switch on Anti-Alias.
+- **Too harsh?** Lower Tone, try Shape toward Bark, or switch on Smooth Tone.
 - **Too quiet or loud after tweaking?** Check that Auto Gain is on, then trim Output Gain.
 
 ---

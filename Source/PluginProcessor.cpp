@@ -2379,6 +2379,7 @@ bool PluginProcessor::loadProfileNow(const juce::File& requested, const juce::St
 
     profileStatus.name = profile->getName();
     profileStatus.path = file.getFullPathName();
+    profileStatus.loadedPath = profileStatus.path;
     profileStatus.fingerprint = fingerprint;
     profileStatus.expectedSampleRate = profile->getExpectedSampleRate();
     profileStatus.error = {};
@@ -2584,6 +2585,7 @@ void PluginProcessor::restageProfile(NamProfile* staged, double rate, bool usabl
             if (! usable)
             {
                 profileStatus.name = {};   // the path stays, so the session remembers it
+                profileStatus.loadedPath = {};
                 profileStatus.error = NamProfile::unsupportedRateMessage(rate);
             }
             else
@@ -2831,6 +2833,7 @@ void PluginProcessor::prepareProfilesForHost(double sampleRate, int samplesPerBl
     {
         const juce::ScopedLock sl(profileStatusLock);
         profileStatus.name = {};   // the path stays, so the session remembers it
+        profileStatus.loadedPath = {};
         profileStatus.error = NamProfile::unsupportedRateMessage(sampleRate);
     }
 

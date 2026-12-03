@@ -309,20 +309,13 @@ PluginEditor::PluginEditor(PluginProcessor& p)
         return text;
     };
 
-    // Snap to nearest point when value changes
+    // Snap to OFF and the preset frequencies when the value changes. Randomize lands on
+    // the same points (SubGuardKnob::snap), so a roll never needs this second write.
     subGuardSlider.onValueChange = [this]() {
-        double v = subGuardSlider.getValue();
-
-        // Snap to OFF if very low (creates discrete OFF position)
-        if (v <= 25.0) {
-            subGuardSlider.setValue(0.0);
-            return;
-        }
-
-        // Snap to preset frequencies
-        if (std::abs(v - 60.0) <= 8.0) subGuardSlider.setValue(60.0);
-        else if (std::abs(v - 100.0) <= 8.0) subGuardSlider.setValue(100.0);
-        else if (std::abs(v - 150.0) <= 8.0) subGuardSlider.setValue(150.0);
+        const float v = (float) subGuardSlider.getValue();
+        const float snapped = SubGuardKnob::snap(v);
+        if (! juce::exactlyEqual(snapped, v))
+            subGuardSlider.setValue(snapped);
     };
 
     addAndMakeVisible(clipTypeComboBox);
@@ -522,6 +515,23 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     randomizeButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFF, 0x00, 0x44));  // Neon red when pressed
     randomizeButton.setColour(juce::ComboBox::outlineColourId, juce::Colour(0xFF, 0x00, 0x44));  // Neon red outline
 
+    // History arrows and Mutate, in the strip under Randomize.
+    addAndMakeVisible(rollBackButton);
+    addAndMakeVisible(rollForwardButton);
+    rollBackButton.onClick = [this]() { stepRandomizeHistory(-1); };
+    rollForwardButton.onClick = [this]() { stepRandomizeHistory(+1); };
+    addAndMakeVisible(mutateButton);
+    mutateButton.setButtonText("Mutate");
+    mutateButton.setTooltip("A small random step from the current sound");
+    mutateButton.onClick = [this]() { rollRandom(true); };
+    mutateButton.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    mutateButton.setColour(juce::TextButton::buttonColourId, juce::Colours::black);
+    mutateButton.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFF, 0x00, 0x44));
+    mutateButton.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
+    mutateButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFF, 0x00, 0x44));
+    mutateButton.setColour(juce::ComboBox::outlineColourId, juce::Colour(0xFF, 0x00, 0x44));
+    updateRandomizeHistoryButtons();   // the history outlives the editor; a reopened window picks it up
+
     // Add right-click menu for lock management
     randomizeButton.setMouseCursor(juce::MouseCursor::PointingHandCursor);
     randomizeButton.onRightClick = [this]()
@@ -554,6 +564,8 @@ PluginEditor::PluginEditor(PluginProcessor& p)
                      [this]() { toggleParameterLock("subGuardFreq"); });
         menu.addItem("Clip Type", true, isParameterLocked("clipType"),
                      [this]() { toggleParameterLock("clipType"); });
+        menu.addItem("NAM Profile", true, isParameterLocked("namProfile"),
+                     [this]() { toggleParameterLock("namProfile"); });
         menu.addItem("Dist Mix", true, isParameterLocked("distMix"),
                      [this]() { toggleParameterLock("distMix"); });
         menu.addItem("Tone", true, isParameterLocked("tone"),
@@ -593,6 +605,8 @@ PluginEditor::PluginEditor(PluginProcessor& p)
                      [this]() { toggleParameterLock("extremeEnabled"); });
         menu.addItem("Clean Boost", true, isParameterLocked("cleanBoost"),
                      [this]() { toggleParameterLock("cleanBoost"); });
+        menu.addItem("EQ Curve", true, isParameterLocked(Randomizer::eqCurveLock),
+                     [this]() { toggleParameterLock(Randomizer::eqCurveLock); });
 
         menu.addSeparator();
         menu.addItem("Lock All", [this]()
@@ -618,6 +632,8 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     parameterLocks["filterMode"] = false;
     parameterLocks["subGuardFreq"] = false;
     parameterLocks["clipType"] = false;
+    parameterLocks["namProfile"] = false;   // not a parameter: the profile Randomize loads on NAM
+    parameterLocks[Randomizer::eqCurveLock] = false;   // the 31 EQ dots, as one
     parameterLocks["distMix"] = false;
     parameterLocks["tone"] = false;
     parameterLocks["waveshaperMix"] = false;
@@ -1168,6 +1184,14 @@ void PluginEditor::resized()
     globalMixSlider.setBounds(presetX + mixLabelWidth, mixSliderY,
                               presetSelectorWidth - mixLabelWidth, mixSliderHeight);
 
+    // Under Randomize: back, forward, Mutate, on the MIX slider's row.
+    const int rollArrowWidth = S(20);
+    rollBackButton.setBounds(randomizeX, mixSliderY, rollArrowWidth, mixSliderHeight);
+    rollForwardButton.setBounds(rollBackButton.getRight() + S(2), mixSliderY, rollArrowWidth, mixSliderHeight);
+    mutateButton.setBounds(rollForwardButton.getRight() + S(4), mixSliderY,
+                           randomizeX + randomizeButtonWidth - rollForwardButton.getRight() - S(4) + S(16),
+                           mixSliderHeight);
+
     // ========== LFO & COMPRESSION TABS (TOP-RIGHT) ==========
     const int tabHeaderHeight = S(25);
     const int tabChevronWidth = S(30);
@@ -1716,9 +1740,9 @@ void PluginEditor::loadLibraryProfile(const juce::File& file, int direction,
 {
     const auto status = audioProcessor.getProfileStatus();
     // Already loaded or on its way (a one-profile library, a repeated pick): just
-    // say so, rather than loading it again.
-    const bool held = file.getFullPathName() == status.path
-                   && (status.loading || status.name.isNotEmpty());
+    // say so, rather than loading it again. Not while an error shows: then a click
+    // retries the file that failed, or reloads the one still playing, which clears it.
+    const bool held = status.error.isEmpty() && file.getFullPathName() == status.currentPath();
     if (! held)
         audioProcessor.loadProfileAsync(file);
     pendingLastProfile = file;
@@ -1732,10 +1756,10 @@ void PluginEditor::rememberLastProfile()
     const auto status = audioProcessor.getProfileStatus();
     if (status.loading && status.path == pendingLastProfile.getFullPathName())
         return;   // still on its way
-    // Loaded: new instances start with it. Failed, or replaced by a session or a
-    // clear meanwhile: nothing to remember.
-    if (status.path == pendingLastProfile.getFullPathName() && status.name.isNotEmpty())
-        writeSettingsAttribute("lastProfile", status.path);
+    // Loaded: new instances start with it. Failed (the old profile plays on), or
+    // replaced by a session or a clear meanwhile: nothing to remember.
+    if (status.loadedPath == pendingLastProfile.getFullPathName())
+        writeSettingsAttribute("lastProfile", status.loadedPath);
     pendingLastProfile = juce::File();
 }
 
@@ -1930,89 +1954,116 @@ void PluginEditor::morphDistortionParameters(float x, float y)
     setParam("outputGain", 70.0f - x * 30.0f - y * 10.0f);
 }
 
-void PluginEditor::randomizeAllParameters()
+void PluginEditor::setParameterPlain(const juce::String& id, float plainValue)
 {
-    // Create random number generator
+    if (auto* param = audioProcessor.parameters.getParameter(id))
+    {
+        const float normalised = param->convertTo0to1(plainValue);
+        if (std::abs(param->getValue() - normalised) < 1.0e-6f)
+            return;
+        // A gesture per change, so hosts record a roll as automation cleanly.
+        param->beginChangeGesture();
+        param->setValueNotifyingHost(normalised);
+        param->endChangeGesture();
+    }
+}
+
+RandomizeHistory::Snapshot PluginEditor::captureRandomizeSnapshot() const
+{
+    RandomizeHistory::Snapshot snapshot;
+    for (const auto& id : Randomizer::allIds())
+        if (auto* param = audioProcessor.parameters.getParameter(id))
+            snapshot.values[id] = param->getValue();
+    // The profile heard (or on its way), never a file that failed to load: Randomize
+    // picks a different one from it, and back / forward return to it.
+    if (audioProcessor.isProfileEnabled())
+        snapshot.profilePath = audioProcessor.getProfileStatus().currentPath();
+    return snapshot;
+}
+
+void PluginEditor::applyRandomizeSnapshot(const RandomizeHistory::Snapshot& snapshot, int direction)
+{
+    // Locks hold here too: back / forward never move a locked control.
+    for (const auto& [id, normalised] : snapshot.values)
+    {
+        if (isParameterLocked(Randomizer::lockKeyFor(id)))
+            continue;
+        if (auto* param = audioProcessor.parameters.getParameter(id))
+            setParameterPlain(id, param->convertFrom0to1(normalised));
+    }
+
+    // The profile comes back only on the NAM engine, so history never flips engines.
+    const auto now = captureRandomizeSnapshot();
+    if (snapshot.profilePath.isNotEmpty() && now.profilePath.isNotEmpty()
+        && snapshot.profilePath != now.profilePath && ! isParameterLocked("namProfile"))
+    {
+        const juce::File file(snapshot.profilePath);
+        if (file.existsAsFile())
+            loadLibraryProfile(file, direction);
+    }
+}
+
+void PluginEditor::rollRandom(bool mutate)
+{
     juce::Random random(juce::Time::currentTimeMillis());
+    const auto before = captureRandomizeSnapshot();
 
-    // Helper lambda to randomize float parameters (with lock check)
-    auto randomizeFloatParam = [this, &random](const juce::String& paramID, float min, float max)
+    // The engine stays as it is; whichever one plays rolls. On NAM (a profile loaded or on
+    // its way, switch on NAM) the hidden clip type stays put, and a full roll loads a
+    // different profile from the library through the same path as the browser arrows,
+    // so the card names it. Mutate never changes the profile.
+    const bool onNam = before.profilePath.isNotEmpty();
+
+    Randomizer::Options options;
+    options.isLocked = [this](const juce::String& key) { return isParameterLocked(key); };
+    options.legacySlot = showingLegacyFilter;
+    options.rollClipType = ! onNam;
+
+    auto targets = Randomizer::roll(random, options);
+    if (mutate)
     {
-        if (isParameterLocked(paramID)) return;  // Skip if locked
-
-        float randomValue = min + random.nextFloat() * (max - min);
-        if (auto* param = audioProcessor.parameters.getParameter(paramID))
+        targets = Randomizer::mutate(targets, [this](const juce::String& id)
         {
-            param->setValueNotifyingHost(param->convertTo0to1(randomValue));
-        }
-    };
-
-    // Helper lambda to randomize choice parameters (with lock check)
-    auto randomizeChoiceParam = [this, &random](const juce::String& paramID, int numChoices)
-    {
-        if (isParameterLocked(paramID)) return;  // Skip if locked
-
-        int randomChoice = random.nextInt(numChoices);
-        if (auto* param = audioProcessor.parameters.getParameter(paramID))
-        {
-            param->setValueNotifyingHost(randomChoice / (float)(numChoices - 1));
-        }
-    };
-
-    // Helper lambda to randomize boolean parameters (with lock check)
-    auto randomizeBoolParam = [this, &random](const juce::String& paramID)
-    {
-        if (isParameterLocked(paramID)) return;  // Skip if locked
-
-        bool randomValue = random.nextBool();
-        if (auto* param = audioProcessor.parameters.getParameter(paramID))
-        {
-            param->setValueNotifyingHost(randomValue ? 1.0f : 0.0f);
-        }
-    };
-
-    // DISTORTION SECTION
-    randomizeFloatParam("inputGain", 0.0f, 100.0f);
-    randomizeFloatParam("outputGain", 0.0f, 100.0f);
-    randomizeFloatParam("distortionAmount", 0.0f, 100.0f);
-    // Whatever has the knob slot rolls; the switch and the control it hides stay put,
-    // so flipping back still finds the user's settings. Shape avoids the extremes.
-    if (showingLegacyFilter)
-    {
-        randomizeFloatParam("highPassFreq", 20.0f, 2000.0f);   // v2.3's ranges
-        randomizeChoiceParam("filterMode", 3);                // High Pass / Low Pass / Band Pass
+            auto* param = audioProcessor.parameters.getParameter(id);
+            return param != nullptr ? param->convertFrom0to1(param->getValue()) : 0.0f;
+        }, random);
     }
-    else
+    for (const auto& t : targets)
+        setParameterPlain(t.id, t.value);
+
+    auto after = captureRandomizeSnapshot();
+    if (onNam && ! mutate && ! isParameterLocked("namProfile"))
     {
-        randomizeFloatParam("shape", -70.0f, 70.0f);
+        ProfileLibrary::Position where;
+        const auto pick = audioProcessor.getProfileLibrary().pickRandom(juce::File(before.profilePath), random, &where);
+        if (pick != juce::File())   // an emptied library keeps what is loaded
+        {
+            loadLibraryProfile(pick, 1, where);
+            after.profilePath = pick.getFullPathName();
+        }
     }
-    // subGuardFreq spans 0-200 Hz where 0 = OFF (no band-split); include the OFF end.
-    randomizeFloatParam("subGuardFreq", 0.0f, DSPConstants::SUBGUARD_FREQ_MAX);
-    randomizeChoiceParam("clipType", 7);
-    randomizeFloatParam("distMix", 0.0f, 100.0f);
-    randomizeFloatParam("tone", 2000.0f, 20000.0f);
-    randomizeFloatParam("waveshaperMix", 0.0f, 100.0f);
 
-    // LFO SECTION
-    randomizeFloatParam("lfoRate", 0.0f, 10.0f);  // Matches layout range (0 = LFO off)
-    randomizeFloatParam("lfoDepth", 0.0f, 100.0f);
-    randomizeBoolParam("lfoEnabled");
-    randomizeBoolParam("lfoInvert");
-    randomizeChoiceParam("lfoWaveform", 5);  // Sine, Triangle, Square, Saw, Random
-    randomizeChoiceParam("lfoDestination", 5);  // Distortion, Tone, Shape, Dist Mix, Output Gain
+    audioProcessor.getRandomizeHistory().record(before, after);
+    updateRandomizeHistoryButtons();
+}
 
-    // COMPRESSION SECTION
-    randomizeFloatParam("compPeakReduction", 0.0f, 100.0f);
-    randomizeFloatParam("compMakeupGain", 0.0f, 100.0f);
-    randomizeChoiceParam("compRatio", 2);
-    randomizeBoolParam("compEnabled");
+void PluginEditor::stepRandomizeHistory(int delta)
+{
+    auto& history = audioProcessor.getRandomizeHistory();
+    const auto current = captureRandomizeSnapshot();
+    if (const auto* target = delta < 0 ? history.goBack(current) : history.goForward(current))
+    {
+        const auto restore = *target;   // copy: applying can't reach the history, but stay safe
+        applyRandomizeSnapshot(restore, delta);
+    }
+    updateRandomizeHistoryButtons();
+}
 
-    // CHARACTER
-    randomizeBoolParam("extremeEnabled");
-    randomizeBoolParam("cleanBoost");
-    // NOTE: globalMix, autoGainEnabled, waveshaperClean, linearPhaseDry, legacyFilter and
-    // the LFO BPM-sync transport params are intentionally left fixed (global/mode/quality/
-    // transport controls the user sets deliberately, not part of a sound roll).
+void PluginEditor::updateRandomizeHistoryButtons()
+{
+    const auto& history = audioProcessor.getRandomizeHistory();
+    rollBackButton.setEnabled(history.canGoBack());
+    rollForwardButton.setEnabled(history.canGoForward());
 }
 
 #if defined (DISTORTION_UI_SNAPSHOT) && DISTORTION_UI_SNAPSHOT

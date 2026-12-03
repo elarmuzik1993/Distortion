@@ -14,6 +14,28 @@ namespace DSPConstants
     constexpr float SUBGUARD_SWITCH_TIME_S = 0.015f;          // 15ms on/off weight ramp
 }
 
+// Where the Sub Guard knob settles: OFF at or below 25 Hz, and detents at 60, 100 and
+// 150 Hz (PRESERVE / CONTROL / AGGRO) that catch anything within 8 Hz. The editor snaps
+// a turned knob with this, and Randomize lands on it, so a roll is never written twice.
+namespace SubGuardKnob
+{
+    constexpr float OFF_AT_OR_BELOW_HZ = 25.0f;
+    constexpr float DETENT_REACH_HZ = 8.0f;
+    constexpr std::array<float, 3> DETENTS_HZ { 60.0f, 100.0f, 150.0f };
+
+    inline float snap(float hz) noexcept
+    {
+        if (hz <= OFF_AT_OR_BELOW_HZ)
+            return 0.0f;
+        for (const float detent : DETENTS_HZ)
+            if (std::abs(hz - detent) <= DETENT_REACH_HZ)
+                return detent;
+        return hz;
+    }
+
+    inline bool isOn(float hz) noexcept { return hz > OFF_AT_OR_BELOW_HZ; }
+}
+
 /**
     The Sub Guard crossover: one 8th-order Linkwitz-Riley (LR48) split around the drive,
     in the oversampled domain, at every frequency.
@@ -107,6 +129,19 @@ private:
 
     static void writeSection(Coeffs& dest, double sampleRate, double cutoffHz, double q, bool highPass) noexcept;
     void updateCoefficients(float freq) noexcept;
+    static_assert(kSectionsPerHalf == 2, "process and runHalf unroll two sections per half");
+
+    // One sample through one section (TDF-II). Every section goes through this one
+    // expression, so the arithmetic, and the compiler's FMA contraction of it, is the same
+    // wherever it runs.
+    static inline double section(const Coeffs& k, State& s, double x) noexcept
+    {
+        const double y = k.b0 * x + s.s1;
+        s.s1 = k.b1 * x - k.a1 * y + s.s2;
+        s.s2 = k.b2 * x - k.a2 * y;
+        return y;
+    }
+
     static void runHalf(const std::array<Coeffs, kSectionsPerHalf>& c, Half& state,
                         float* data, size_t numSamples) noexcept;
 

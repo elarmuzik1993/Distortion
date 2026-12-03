@@ -100,16 +100,35 @@ bool SubGuardSplitter::process(const juce::dsp::AudioBlock<float>& input,
         weights[i] = weight.getNextValue();
     engaged = numSamples > 0 && (weights[0] > 0.0f || weights[numSamples - 1] > 0.0f);
 
+    // All six sections in one pass over the samples. Each section's recursion is a serial
+    // chain (its output feeds its next sample), so running them one block-long pass at a
+    // time left the core waiting on one chain; interleaved, the six chains overlap. The
+    // arithmetic is section() exactly as before, rounding to float between sections as
+    // the float band buffers did, so the output is bit-identical.
     for (size_t channel = 0; channel < numChannels; ++channel)
     {
         const int ch = static_cast<int>(channel);
-        lowBand.copyFrom(ch, 0, input.getChannelPointer(channel), requiredBufferSize);
-        highBand.copyFrom(ch, 0, input.getChannelPointer(channel), requiredBufferSize);
+        const float* in = input.getChannelPointer(channel);
+        float* low = lowBand.getWritePointer(ch);
+        float* high = highBand.getWritePointer(ch);
 
-        auto* low = lowBand.getWritePointer(ch);
-        runHalf(lowCoeffs, lowStateA[channel], low, numSamples);
-        runHalf(lowCoeffs, lowStateB[channel], low, numSamples);
-        runHalf(highCoeffs, highPreState[channel], highBand.getWritePointer(ch), numSamples);
+        Half lowA = lowStateA[channel], lowB = lowStateB[channel], highPre = highPreState[channel];
+        const auto& lc = lowCoeffs;
+        const auto& hc = highCoeffs;
+        for (size_t i = 0; i < numSamples; ++i)
+        {
+            const double x = in[i];
+            float l = static_cast<float>(section(lc[0], lowA[0], x));
+            l = static_cast<float>(section(lc[1], lowA[1], l));
+            l = static_cast<float>(section(lc[0], lowB[0], l));
+            low[i] = static_cast<float>(section(lc[1], lowB[1], l));
+
+            const float h = static_cast<float>(section(hc[0], highPre[0], x));
+            high[i] = static_cast<float>(section(hc[1], highPre[1], h));
+        }
+        lowStateA[channel] = lowA;
+        lowStateB[channel] = lowB;
+        highPreState[channel] = highPre;
     }
     return true;
 }
@@ -151,18 +170,12 @@ void SubGuardSplitter::updateCoefficients(float freq) noexcept
 void SubGuardSplitter::runHalf(const std::array<Coeffs, kSectionsPerHalf>& c, Half& state,
                                float* data, size_t numSamples) noexcept
 {
-    for (size_t s = 0; s < kSectionsPerHalf; ++s)
+    // Both sections per sample, so their chains overlap (see process).
+    Half st = state;
+    for (size_t i = 0; i < numSamples; ++i)
     {
-        const auto& k = c[s];
-        double s1 = state[s].s1, s2 = state[s].s2;
-        for (size_t i = 0; i < numSamples; ++i)
-        {
-            const double x = data[i];
-            const double y = k.b0 * x + s1;
-            s1 = k.b1 * x - k.a1 * y + s2;
-            s2 = k.b2 * x - k.a2 * y;
-            data[i] = static_cast<float>(y);
-        }
-        state[s] = { s1, s2 };
+        const float v = static_cast<float>(section(c[0], st[0], data[i]));
+        data[i] = static_cast<float>(section(c[1], st[1], v));
     }
+    state = st;
 }

@@ -4,6 +4,22 @@ Full development history, newest first.
 
 ---
 
+## Unreleased
+
+**Audio**
+- **About a quarter to a third less CPU.** Sub Guard's crossover, which runs on every block even while Sub Guard is off, now processes its filter stages together instead of one after another. The sound is unchanged, bit for bit. Measured on an Apple Silicon Mac at 48 kHz: 3.3% → 2.2% of one core at drive 70, 4.4% → 3.3% for Bass Driver.
+
+**UI**
+- **"Anti-Alias" is now called "Smooth Tone".** The Settings switch never touched aliasing (the oversampler handles that); it moves the Tone filter after the waveshaper, so the filter also tames the harmonics the waveshaper adds. Only the label changed: sessions, presets and automation are unaffected, and it still defaults to off.
+- **The Standalone app has an icon**: the Monolit Beatz mark.
+- **Randomize rolls NAM profiles.** On NAM it loads a different profile from your Profiles folder (never the one already playing), and the profile card names it. On CLIP it rolls the clip type as before and leaves the profile alone, so Randomize never switches engines. A new **NAM Profile** entry in the right-click lock menu keeps the profile while the knobs roll.
+- **Back and forward through your rolls.** Arrows under Randomize step through the last 50 Randomize and Mutate results, also after closing and reopening the window. Tweaks you made on a roll are kept when you return to it, and locked controls are never moved.
+- **Mutate** takes a small random step from the current sound: each knob moves a fifth of the way toward a fresh roll, and switches change only now and then (Sub Guard turning on or off counts as a switch). It never changes the NAM profile or the engine.
+- **Randomize draws EQ curves.** Each roll picks a musical shape (tilt, smile, mid scoop, resonant peak, notch, or a "telephone" band using the end filters), or leaves it flat about a quarter of the time. Lock **EQ Curve** to keep your drawing; the EQ's power button is never touched.
+- **A profile that fails to load no longer takes the place of the one still playing.** Clicking the failed file again retries it instead of only naming it, and new instances no longer start with the file that failed; they keep the last profile that loaded.
+
+---
+
 ## v2.5 — CLIP / NAM Switch, EQ End Filters & Better Installers
 
 **Audio**
