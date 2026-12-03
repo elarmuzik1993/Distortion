@@ -12,10 +12,9 @@
 1. Owner: click the Randomize strip in a host (back / forward, Mutate, profile reload on back, a
    profile that fails to load). Decide if loading a preset should start a fresh history: today,
    Back after one replaces the roll you left with the preset.
-2. Owner, on the Mac: land the bench harness (`DistortionBench`, A/B script, Linux instruction-count
-   gate) from local branch `feat/bench-harness`, built on #108's pre-fix head: `gh auth refresh -h
-   github.com -s workflow`, rebase onto `main` (keep main's STATE.md), verify, push, open its PR;
-   then commit its first CI run's `bench-instructions` artifact as `bench/instructions-baseline.json`.
+2. Owner, on the Mac: land local branch `feat/bench-harness` (`DistortionBench`, A/B script, CI gate):
+   `gh auth refresh -h github.com -s workflow`, rebase onto `main` (keep main's STATE.md), verify,
+   push, open its PR, then commit its CI `bench-instructions` artifact as `bench/instructions-baseline.json`.
 3. Next release, bug-report fixes: cap the message at 4000 chars (over 16 KB never arrives); drop
    reports refused 400 / 413 (429 stays queued); queue the auto report at the first bad block;
    Send needs text and shows a result; prune auto reports before user ones.
@@ -40,6 +39,7 @@
 - Backend: locks untested in parallel; a failed alert waits for the next report; one lost mid-send.
 - v2.4.0 sessions with EQ dot 0 or 30 below 0 dB hear a HP / LP now (no migration; in changelog).
 - No test proves a re-enabled profile starts from rest. Crossing drive 0.5% jumps ~1.7x peak.
+- NAM A2: tests load the v0.7.0 container (`slimmable_container.nam`), never the core's `A2.nam`.
 - EQ refit ~97 µs per block while a dot moves; 36 dB jumps ring ~8.6 dB. Legacy switch may click.
 - Host bypass freezes the island, delay lines and Sub Guard splitter; IIR ring after a gap.
 - Installer interactive upgrade waits 5 s for the old uninstaller; untested, else restore 30 s.
