@@ -74,7 +74,7 @@ start: the knob's lowest active position already distorts at several percent THD
 that starts near unity gain, or a dry crossfade over the first few percent, would make
 the bottom of the knob usable and remove the jump.
 
-### Auto-gain on: hot signals drop 3-5 dB at the threshold
+### Auto-gain on: hot signals dropped 3-5 dB at the threshold (fixed)
 
 With auto-gain on (the default) the level is flat across the knob for inputs up to -12 dBFS
 peak, but louder inputs come out quieter as soon as the drive engages, on every clip type:
@@ -87,8 +87,14 @@ This is the pre-distortion transient tamer (-12 dB threshold, 2.5:1, hardcoded):
 compresses the drive input, and auto-gain matches the output to that *tamed* level, not to
 the plugin's input. The predicted reduction (3.6 dB at -6, 5.4 dB at -3) matches. It is very
 likely the "crossing drive 0.5% jumps ~1.7x peak" known issue (4.3 dB peak = 1.64x).
-Fix candidates: take auto-gain's reference before the tamer, or make up the tamer's
-reduction.
+
+**Fixed** on `feat/measure-harness`: auto-gain now takes its reference before the tamer.
+Re-measured with `--levels -18,-12,-6,-3`, the output RMS stays within 0.3 dB of the input
+RMS at every drive on six clip types; Decimator still loses up to 2.8 dB at high drive on
+hot input (not yet looked into). Peak
+steps of up to 1.2 dB remain at 0.5%: clipping lowers the crest factor, so at equal RMS the
+peak falls. `AutoGainLevelTests` holds the level. `drive_curve.csv` is the "before" run;
+`drive_curve_fixed.csv` the run after the fix.
 
 ### Knob range per clip type
 

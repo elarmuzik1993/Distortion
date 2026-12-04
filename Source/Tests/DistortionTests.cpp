@@ -10714,4 +10714,73 @@ void MeasureAnalysisTests::runTest()
     }
 }
 
+//==============================================================================
+void AutoGainLevelTests::runTest()
+{
+    // Output RMS of a steady 1 kHz sine at the given peak level, auto-gain on, both mixes
+    // full, after a 1 s warm-up. Returned in dB relative to the input's RMS.
+    auto levelChange = [](float drive, int clipType, double inputDbfs)
+    {
+        constexpr double sr = 44100.0;
+        constexpr int block = 512;
+        PluginProcessor p;
+        p.seedNoiseForTesting(1);
+        p.setRateAndBufferSizeDetails(sr, block);
+        p.prepareToPlay(sr, block);
+        setParameter(p.parameters, "autoGainEnabled", 1.0f);
+        setParameter(p.parameters, "globalMix", 100.0f);
+        setParameter(p.parameters, "distMix", 100.0f);
+        setParameter(p.parameters, "clipType", static_cast<float>(clipType));
+        setParameter(p.parameters, "distortionAmount", drive);
+        p.prepareToPlay(sr, block);
+
+        const double amp = std::pow(10.0, inputDbfs / 20.0);
+        const double w = juce::MathConstants<double>::twoPi * 1000.0 / sr;
+        const int warm = static_cast<int>(sr), measured = static_cast<int>(sr / 2);
+        juce::AudioBuffer<float> buf(2, block);
+        juce::MidiBuffer midi;
+        double sumSq = 0.0;
+        for (int start = 0; start < warm + measured; start += block)
+        {
+            for (int n = 0; n < block; ++n)
+            {
+                const float s = static_cast<float>(amp * std::sin(w * (start + n)));
+                buf.setSample(0, n, s);
+                buf.setSample(1, n, s);
+            }
+            p.processBlock(buf, midi);
+            for (int n = 0; n < block; ++n)
+                if (start + n >= warm && start + n < warm + measured)
+                    sumSq += static_cast<double>(buf.getSample(0, n)) * buf.getSample(0, n);
+        }
+        const double rms = std::sqrt(sumSq / measured);
+        return 20.0 * std::log10(rms / (amp / std::sqrt(2.0)));
+    };
+
+    beginTest("A hot input keeps its level when the drive engages (reference before the tamer)");
+    {
+        // -6 dBFS is 6 dB over the tamer's threshold. With the reference after the tamer
+        // this came out 3.2 dB quieter at 0.5% drive and stayed there.
+        const double bypass = levelChange(0.4f, 1, -6.0);
+        expectWithinAbsoluteError(bypass, 0.0, 0.05, "true bypass is unity");
+        for (float drive : { 0.6f, 10.0f, 50.0f, 100.0f })
+            for (int clip : { 0, 1, 3 })
+            {
+                const double d = levelChange(drive, clip, -6.0);
+                expectWithinAbsoluteError(d, 0.0, 0.5, "clip " + juce::String(clip) + " drive "
+                                          + juce::String(drive) + ": " + juce::String(d, 2) + " dB");
+            }
+    }
+
+    beginTest("A quiet input, under the tamer's threshold, keeps its level too");
+    {
+        for (float drive : { 0.6f, 50.0f })
+        {
+            const double d = levelChange(drive, 1, -24.0);
+            expectWithinAbsoluteError(d, 0.0, 0.5, "drive " + juce::String(drive) + ": "
+                                      + juce::String(d, 2) + " dB");
+        }
+    }
+}
+
 #endif // JUCE_DEBUG

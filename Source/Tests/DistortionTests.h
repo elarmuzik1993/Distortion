@@ -1446,6 +1446,14 @@ public:
     void runTest() override;
 };
 
+// Auto-gain holds the input's level: its reference is taken before the transient tamer.
+class AutoGainLevelTests : public juce::UnitTest
+{
+public:
+    AutoGainLevelTests() : UnitTest("Auto-Gain Level", TestCategories::DSP) {}
+    void runTest() override;
+};
+
 // DistortionMeasure's analysis (Source/Tools/Measure.h): the bin split on known signals.
 class MeasureAnalysisTests : public juce::UnitTest
 {
@@ -1532,6 +1540,7 @@ inline void registerAllTests()
     static XYPadFeedbackTests xyPadFeedbackTests;
     static RandomizeTests randomizeTests;
     static MeasureAnalysisTests measureAnalysisTests;
+    static AutoGainLevelTests autoGainLevelTests;
 }
 
 #endif // JUCE_DEBUG

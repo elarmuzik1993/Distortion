@@ -7,6 +7,7 @@ Full development history, newest first.
 ## Unreleased
 
 **Audio**
+- **Loud inputs no longer drop in level when the drive comes in.** With Auto-Gain on, a signal peaking above −12 dBFS came out 3–5 dB quieter as soon as Distortion Amount left zero (3 dB at −6 dBFS, 5 dB at −3 dBFS), because Auto-Gain matched the level after the built-in transient tamer instead of the level that came in. It now matches the input, so the output stays as loud as the input across the whole knob. **Sessions with Auto-Gain on and a hot input play louder than before**, by up to the same 3–5 dB; turn Output down to match an old mix.
 - **About a quarter to a third less CPU.** Sub Guard's crossover, which runs on every block even while Sub Guard is off, now processes its filter stages together instead of one after another. The sound is unchanged, bit for bit. Measured on an Apple Silicon Mac at 48 kHz: 3.3% → 2.2% of one core at drive 70, 4.4% → 3.3% for Bass Driver.
 
 **UI**
