@@ -11,6 +11,7 @@
 #include "../RTAllocationGuard.h"
 #include "../ShapeFilter.h"
 #include "../GraphicEqCurve.h"
+#include "../Tools/Measure.h"
 #include <atomic>
 #include <set>
 #include <iostream>
@@ -10608,6 +10609,108 @@ void RandomizeTests::runTest()
         still.goBack(snap(0.5f));
         still.record(snap(0.4f), snap(0.4f));
         expect(still.size() == 2 && still.position() == 0 && still.canGoForward(), "and keeps what's ahead");
+    }
+}
+
+//==============================================================================
+void MeasureAnalysisTests::runTest()
+{
+    constexpr int N = 8192;
+    constexpr double sr = 44100.0;
+    const double twoPi = juce::MathConstants<double>::twoPi;
+
+    // A sum of exact-bin sines: { bin, amplitude }.
+    auto make = [&](std::initializer_list<std::pair<int, double>> parts)
+    {
+        std::vector<float> x(N, 0.0f);
+        for (int n = 0; n < N; ++n)
+        {
+            double v = 0.0;
+            for (auto& [b, a] : parts)
+                v += a * std::sin(twoPi * static_cast<double>((static_cast<long long>(b) * n) % N) / N);
+            x[static_cast<size_t>(n)] = static_cast<float>(v);
+        }
+        return x;
+    };
+
+    beginTest("coherentBin picks an odd bin next to the request");
+    {
+        for (double f : { 20.0, 1000.0, 7500.0, 15000.0, 22000.0 })
+        {
+            const int b = measure::coherentBin(f, sr, N);
+            expect(b % 2 == 1, "odd bin for " + juce::String(f));
+            expect(std::abs(measure::binFrequency(b, sr, N) - f) <= 1.5 * sr / N,
+                   "within one bin of " + juce::String(f));
+        }
+    }
+
+    beginTest("Within the folded orders, an odd bin's aliases never land on its harmonics");
+    {
+        for (int b : { 33, 187, 1487, 2787, 4095 })
+        {
+            std::set<int> harm;
+            for (long long k = 1; k * b < N / 2; ++k)
+                harm.insert(static_cast<int>(k * b));
+            const long long maxOrder = 16LL * N / b;   // analyseTone's default
+            bool clash = false;
+            for (long long k = 2; k <= maxOrder; ++k)
+                if (k * b >= N / 2 && harm.count(measure::foldedBin(k, b, N)) > 0)
+                    clash = true;
+            expect(! clash, "bin " + juce::String(b));
+        }
+    }
+
+    beginTest("A clean full-scale sine reads 0 dB with nothing else");
+    {
+        const int b = measure::coherentBin(1000.0, sr, N);
+        const auto x = make({ { b, 1.0 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.fundamentalDb, 0.0, 0.01);
+        expectWithinAbsoluteError(r.rmsDbfs, 0.0, 0.01);
+        expectWithinAbsoluteError(r.peakDbfs, 0.0, 0.01);
+        expect(r.thdDb < -100.0, "THD " + juce::String(r.thdDb));
+        expect(r.inharmonicDbc < -100.0, "inharmonic " + juce::String(r.inharmonicDbc));
+    }
+
+    beginTest("Harmonics count as THD, not aliasing");
+    {
+        const int b = measure::coherentBin(1000.0, sr, N);
+        const auto x = make({ { b, 0.5 }, { 3 * b, 0.05 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.thdPercent, 10.0, 0.01);
+        expectWithinAbsoluteError(r.thdDb, -20.0, 0.01);
+        expectWithinAbsoluteError(r.fundamentalDb, -6.0206, 0.01);
+        expect(r.aliasDbc < -100.0, "alias " + juce::String(r.aliasDbc));
+    }
+
+    beginTest("A folded harmonic counts as aliasing, at its folded frequency");
+    {
+        const int b = measure::coherentBin(15000.0, sr, N);
+        const int folded = measure::foldedBin(2, b, N);   // 30 kHz mirrored to ~14.1 kHz
+        expect(2 * b > N / 2, "the 2nd harmonic is above Nyquist");
+        const auto x = make({ { b, 0.5 }, { folded, 0.005 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.worstAliasDbc, -40.0, 0.01);
+        expectWithinAbsoluteError(r.aliasDbc, -40.0, 0.01);
+        expectWithinAbsoluteError(r.worstAliasHz, measure::binFrequency(folded, sr, N), 0.01);
+        expect(r.thdDb < -100.0, "no true harmonic below Nyquist at 15 kHz");
+        expect(r.noiseDbc < -100.0, "noise " + juce::String(r.noiseDbc));
+        expectWithinAbsoluteError(r.worstAudibleAliasDbc, -40.0, 0.01, "below the 15 kHz limit");
+
+        const auto high = measure::analyseTone(x.data(), N, b, sr, 16.0, 10000.0);
+        expectWithinAbsoluteError(high.worstAliasDbc, -40.0, 0.01);
+        expect(high.audibleAliasDbc < -100.0, "above a 10 kHz limit it is not audible");
+    }
+
+    beginTest("An unrelated tone counts as noise, not aliasing");
+    {
+        const int b = measure::coherentBin(1000.0, sr, N);
+        const int other = 1234;   // not a harmonic; as a fold it would be order 3682, past the 708 analysed
+        const auto x = make({ { b, 0.5 }, { other, 0.05 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.noiseDbc, -20.0, 0.01);
+        expectWithinAbsoluteError(r.inharmonicDbc, -20.0, 0.01);
+        expect(r.aliasDbc < -100.0, "alias " + juce::String(r.aliasDbc));
     }
 }
 

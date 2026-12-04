@@ -1446,6 +1446,14 @@ public:
     void runTest() override;
 };
 
+// DistortionMeasure's analysis (Source/Tools/Measure.h): the bin split on known signals.
+class MeasureAnalysisTests : public juce::UnitTest
+{
+public:
+    MeasureAnalysisTests() : UnitTest("Measure Analysis", TestCategories::DSP) {}
+    void runTest() override;
+};
+
 // Randomize: the roll (locks, ranges, engines), EQ shapes, Mutate and the history.
 class RandomizeTests : public juce::UnitTest
 {
@@ -1523,6 +1531,7 @@ inline void registerAllTests()
     static ProfileCardAnimationTests profileCardAnimationTests;
     static XYPadFeedbackTests xyPadFeedbackTests;
     static RandomizeTests randomizeTests;
+    static MeasureAnalysisTests measureAnalysisTests;
 }
 
 #endif // JUCE_DEBUG
