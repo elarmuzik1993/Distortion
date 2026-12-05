@@ -769,7 +769,7 @@ private:
     void applyInputFilter(juce::dsp::AudioBlock<float>& block);  // base-rate multimode filter
     bool isInputFilterActive() const;                            // true when not transparent
     void applyPreCompression(juce::dsp::AudioBlock<float> block);
-    // Sub Guard split plus the drive input's chain (tamer, auto-gain reference, Clean Boost,
+    // Sub Guard split plus the drive input's chain (auto-gain reference, tamer, Clean Boost,
     // drive). Returns false to abort processBlock (band buffer overflow while audible).
     bool applySubGuardSplit();
     // Per-sample distortion: harmonic-density envelope + studio distortion + wet/dry mix.
