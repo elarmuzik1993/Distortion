@@ -3066,6 +3066,11 @@ void PluginProcessor::applyPreCompression(juce::dsp::AudioBlock<float> block)
     if (pb_modulatedDistortionParam < 0.5f || pb_extremeEnabled)
         return;
 
+    // The tamer fades in with the clip (DriveTaper::wet): the clip's dry share is this
+    // block, so at 0.5% it has to be the untouched input, or a signal over the threshold
+    // drops (3.2 dB at -6 dBFS) the moment the drive engages.
+    const float share = DriveTaper::wet(pb_modulatedDistortionParam);
+
     const float thresholdLinear = juce::Decibels::decibelsToGain(DSPConstants::PRE_COMP_THRESHOLD_DB);
     const float ratio = DSPConstants::PRE_COMP_RATIO;
     const float kneeDB = DSPConstants::PRE_COMP_KNEE_DB;
@@ -3100,7 +3105,7 @@ void PluginProcessor::applyPreCompression(juce::dsp::AudioBlock<float> block)
             else
                 preCompEnvelope[ch] = preCompReleaseCoeff * preCompEnvelope[ch] + (1.0f - preCompReleaseCoeff) * targetGain;
 
-            data[sample] = input * preCompEnvelope[ch];
+            data[sample] = input * (1.0f + share * (preCompEnvelope[ch] - 1.0f));
         }
     }
 }

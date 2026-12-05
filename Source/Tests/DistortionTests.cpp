@@ -11131,6 +11131,27 @@ void GentleDriveTests::runTest()
         }
     }
 
+    beginTest("No cliff with auto-gain off on a hot input");
+    {
+        // Over the transient tamer's -12 dB threshold: at 0.5% the clip is 0% wet, and
+        // its dry share must be the input, not the tamer's compressed copy (-3.2 dB).
+        constexpr int capture = 4096;
+        const int bin = measure::coherentBin(1000.0, sr, capture);
+        for (int c = 0; c < 7; ++c)
+        {
+            PluginProcessor p;
+            setUp(p, c, 0.4f, false);
+            auto rmsAt = [&](float amount)
+            {
+                setParameter(p.parameters, "distortionAmount", amount);
+                const auto y = play(p, bin, capture, -6.0, static_cast<int>(sr / 10), capture);
+                return measure::analyseTone(y.data(), capture, bin, sr).rmsDbfs;
+            };
+            const double bypassed = rmsAt(0.4f);
+            expectWithinAbsoluteError(rmsAt(0.5f), bypassed, 0.1, juce::String(names[c]) + ": 0.4 -> 0.5% at -6 dBFS");
+        }
+    }
+
     // Biggest sample-to-sample output step of a 100 Hz sine at -18 dBFS (the sine's own
     // is ~0.002), skipping the first 0.25 s.
     auto biggestStep = [&](PluginProcessor& p, const std::function<void(int)>& perBlock, bool& finite)
