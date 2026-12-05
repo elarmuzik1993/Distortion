@@ -1,17 +1,18 @@
-# Measurements: aliasing and drive curve
+# Measurements: aliasing, drive curve and low end
 
 Objective measurements of Sledge's distortion, made with `DistortionMeasure`
 (`Source/Tools/MeasureHarness.cpp`; the analysis is `Source/Tools/Measure.h`, unit-tested
 as "Measure Analysis"). First run 2026-12-04 on `main` at `64c973e`, 44.1 kHz. Raw data:
 `docs/measurements/*.csv`. The same tests run on Saturn 2 through a host-side script; see
-"Against Saturn 2" below.
+"Against Saturn 2" below and under "Low end".
 
 ```bash
 cmake --build build-rel --target DistortionMeasure        # a Release build: ~30 s for a full run
 DistortionMeasure --test aliasing --out measure           # clip x Off/2x/4x x 1-15 kHz tones
 DistortionMeasure --test drive --out measure              # clip x -24/-12/-6 dBFS x drive 0..100
 DistortionMeasure --test drive --autogain off --out measure
-DistortionMeasure --help                                   # tones, levels, drives, Shape, Sub Guard...
+DistortionMeasure --test lowend --levels -12,-6 --out measure   # clip x Sub Guard x 40-250 Hz tones
+DistortionMeasure --help                                   # tones, levels, drives, Shape, Sub Guard, mixes...
 ```
 
 ## Method
@@ -116,6 +117,109 @@ THD (%) at drive 0.5 / 10 / 50 / 100, auto-gain on:
 - **Tape is nearly clean below -12 dBFS** whatever the knob says.
 - The first 10% of the knob changes THD little on most types; most of the change is in
   10-50%.
+
+## Low end (40-250 Hz, Sub Guard)
+
+Run 2026-12-05 on `feat/measure-harness`, 44.1 kHz, 4x, auto-gain on. Raw data:
+`lowend.csv` (seven clip types x Sub Guard off / 60 / 100 / 150 Hz x tones 40, 50, 60, 80,
+100, 125, 160, 200, 250 Hz x drive 20 / 50 / 80 x input -12 / -6 dBFS).
+
+```bash
+DistortionMeasure --test lowend --levels -12,-6 --out measure
+```
+
+### Decimator cancelled its own bass (fixed)
+
+The first run showed the Decimator's fundamental collapsing wherever its wet signal is summed
+with a clean one. Its fold (`fmod(y + 2, 8) - 4`, offset by 2 rather than by the foldback)
+turns a small `y` into `-y`: **the Decimator's output was polarity-inverted**. Alone that is
+inaudible; summed with a dry path it cancels. 100 Hz tone, drive 20, -12 dBFS:
+
+| Setting | Tube fundamental | Decimator fundamental, before the fix |
+|---|---|---|
+| Sub Guard at the tone's frequency | -0.3 dB | -69 dB (RMS -17 dB) |
+| Global Mix 50% | -0.1 dB | -16 dB (1 kHz: -32 dB) |
+| Distortion Mix 50% | THD 5.2 -> 3.8% | THD 28 -> 36% (auto-gain hid the level loss) |
+
+Sub Guard is on at 60 Hz by default, so a default Decimator lost its fundamental at 60 Hz
+and lost level from about 40 to 100 Hz; the EXTREME preset (Decimator, Sub Guard 120 Hz)
+lost it around 120 Hz. **Fixed** by negating the Decimator's output, which leaves its curve
+and spectrum alone. `ClipPolarityTests` holds every clip type to within 3 dB of its fundamental
+at Mix 50% and at the crossover; `golden_clip_decimator` was regenerated. The tables below are
+the run after the fix.
+
+### Full range: the drive does not care about frequency
+
+With Sub Guard off, THD is flat from 40 to 250 Hz on every clip type: within 0.7% (absolute)
+across the nine tones at any drive and level. An 808 at 40 Hz distorts exactly as hard as a
+250 Hz note; nothing in the drive path tilts the low end.
+
+### Sub Guard: where the distortion fades out
+
+THD with Sub Guard on, as a share of the full-range THD at the same tone, drive and level
+(median over seven clip types x three drives x two levels):
+
+| Sub Guard | 40 Hz | 50 Hz | 60 Hz | 80 Hz | 100 Hz | 125 Hz | 160 Hz | 200 Hz | 250 Hz |
+|---|---|---|---|---|---|---|---|---|---|
+| 60 Hz | 3% | 23% | 57% | 93% | 99% | 100% | 100% | 100% | 100% |
+| 100 Hz | 0% | 0% | 1% | 16% | 58% | 88% | 98% | 100% | 100% |
+| 150 Hz | 0% | 0% | 0% | 0% | 4% | 21% | 69% | 93% | 99% |
+
+- **The crossover is sharp**: distortion goes from near nothing to full over about one
+  octave centred on the knob's frequency. At the frequency itself a tone keeps about 60% of
+  its full-range THD (the drive sees it 6 dB down, and the clean half dilutes the result).
+- **The fundamental keeps its level**: within -0.8 / +0.2 dB of the input on six clip types at
+  every tone and crossover, RMS within 0.33 dB, so the bands sum in phase. The Decimator's
+  own fold costs it up to 12 dB of fundamental at -6 dBFS / drive 80 (harmonics 3x the
+  fundamental), the same with Sub Guard off; Sub Guard adds nothing to that.
+- **Below the crossover, a little grit leaks through on the hard clip types.** The drive's
+  input is only half the crossover (one 4th-order Butterworth high-pass, -24 dB an octave
+  down), so a sub still feeds the drive a small signal. Clip types that change small signals
+  most turn it into audible harmonics: an octave below the crossover, Bit Crusher stays at
+  2.6-3.1% THD (its 6-bit steps), Diode at 0.8-1.2% (its dead zone), Brutal Fuzz up to 3.2%
+  at 40 Hz under a 60 Hz crossover; Tape and Transformer are clean (under 0.1%).
+
+### Against Saturn 2
+
+```bash
+python scripts/compare_saturn.py --out build-rel/saturn_lowend --freqs 40,50,60,80,100,125,160,200,250
+```
+
+The same five pairings and THD-matched drives as the guitar-DI comparison below (matched on
+1 kHz at -12 dBFS), then each of the nine tones at -12 and -6 dBFS through Saturn's single
+band, Sledge with Sub Guard off, and Sledge at its 60 Hz default. The VST3 measures what
+`DistortionMeasure` measures in-process. Raw data: `saturn2_lowend.csv`.
+
+THD (%) at 40 / 80 / 250 Hz, -6 dBFS, drive 50 (Sledge Sub Guard off / Saturn), and the
+fundamental's level at 40 Hz relative to 250 Hz:
+
+| Sledge (Saturn) | Sledge THD | Saturn THD | Sledge 40 vs 250 Hz | Saturn 40 vs 250 Hz |
+|---|---|---|---|---|
+| Brutal Fuzz (Heavy Saturation) | 30.4 / 30.2 / 30.1 | 32.2 / 32.2 / 32.2 | -0.3 dB | 0.0 dB |
+| Tube Overdrive (Warm Tube) | 15.5 / 15.2 / 15.1 | 15.3 / 16.2 / 17.9 | -0.3 dB | +1.8 dB |
+| Tape Saturation (Warm Tape) | 15.1 / 14.8 / 14.7 | 22.8 / 23.8 / 26.4 | -0.3 dB | +1.9 dB |
+| Transformer Saturation (Warm Transformer) | 25.2 / 25.0 / 24.9 | 30.9 / 26.3 / 30.0 | -0.3 dB | +0.3 dB |
+| Diode Clipper (Gentle Saturation) | 30.6 / 30.4 / 30.4 | 36.2 / 36.2 / 36.2 | -0.3 dB | 0.0 dB |
+
+(All 15 pairings x 2 levels in `saturn2_lowend.csv`; the pattern holds at every drive.)
+
+- **Sledge has no low-end voicing of its own.** Every clip type distorts 40 Hz exactly as it
+  distorts 250 Hz, and passes it at the same level (0.3 dB lower at 40 Hz on every clip type
+  and setting; not traced). Its only low-end control is Sub Guard, which is an on/off split.
+- **Saturn's "Warm" styles are frequency-dependent.** Warm Tube and Warm Tape lift the bass
+  (the 40 Hz fundamental comes out 1.3-1.9 dB louder than 250 Hz) and distort it 10-25% less
+  (Tape 22.8% at 40 Hz against 26.4% at 250 Hz): a gentle tilt, so lows stay fuller and
+  cleaner without a crossover. Warm Transformer does the opposite at the bottom: THD is
+  lowest around 80 Hz and 9-18% higher at 40 Hz (30.9 against 26.3% at drive 50, -6 dBFS),
+  like a real transformer's core saturating on lows. Heavy and Gentle Saturation are flat,
+  as Sledge is.
+- **By default (Sub Guard 60 Hz) Sledge keeps a 40 Hz sub almost clean** (0-3% THD, against
+  Saturn's 4-39% on one band). Saturn reaches that only with a second band; Sledge reaches
+  Saturn's gentler tilt not at all.
+- Levers, if the "Warm"-style behaviour is wanted: a gentle low-shelf before the drive with
+  its inverse after (the Clean Boost emphasis pattern, pointing down), per clip type, would give
+  Tube and Tape Saturn's tilt; a level-dependent low-frequency push into Transformer would give
+  its core saturation.
 
 ## Against Saturn 2 (guitar DI)
 
@@ -234,9 +338,10 @@ Listening: the renders (`build-rel/saturn_compare/audio/`, not committed) are na
   whether Diode's top end is character or a fault.
 - Decide the fixes: the drive taper at the bottom of the knob, ADAA or 8x for Brutal Fuzz /
   Diode / Tape (Saturn's numbers say both are reachable).
-- Next measurement: the low end. Tones at 40, 50, 60, 80, 100, 125, 160, 200 and 250 Hz
-  (`DistortionMeasure --test drive --freq <Hz>`), Sub Guard off and at 60 / 100 / 150 Hz,
-  then the same tones against Saturn.
+- Low end: decide whether Tube and Tape should get a "Warm"-style bass tilt (Saturn's lift
+  and lighter bass distortion) and Transformer its low-frequency push, or stay flat with
+  Sub Guard as the only low-end control. Listen to the Decimator fix (Sub Guard on, Mix
+  below 100%, the EXTREME preset).
 - Not yet run against Saturn: bass DI (Sledge's main material, with Sub Guard on), other
   pairings (Saturn's amp styles), and Saturn's own High Quality settings.
 - Not yet measured: intermodulation and Sub Guard on bass, transients and crest factor,

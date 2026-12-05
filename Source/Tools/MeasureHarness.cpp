@@ -4,7 +4,7 @@
     DistortionMeasure — objective measurements of the real PluginProcessor.
 
     Drives the plugin offline with coherent test tones and reports, per setting,
-    what Measure.h splits the output into (see there). Two tests:
+    what Measure.h splits the output into (see there). Three tests:
 
       --test aliasing   clip type x oversampling (Off / 2x / 4x) x tone frequency
                         at a fixed drive: how much of the output is harmonics folded
@@ -13,6 +13,9 @@
                         finer around the 0.5% true-bypass threshold: the drive's
                         response (output level, peak, THD) and the biggest jumps
                         between neighbouring knob positions.
+      --test lowend     clip type x Sub Guard (off and crossovers) x low tone x drive:
+                        how much the drive distorts a sub, and whether its
+                        fundamental keeps its level.
 
     Every point renders on a fresh processor (seeded noise, so runs repeat), warms
     up, then analyses one 65536-sample capture of the left channel. Everything not
@@ -30,6 +33,7 @@
 #include "../PluginProcessor.h"
 #include "Measure.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -197,6 +201,11 @@ ParamList commonParams(const Args& a)
         p.push_back({ "shape", static_cast<float>(a.num("shape", 0.0)) });
     if (a.has("subguard"))
         p.push_back({ "subGuardFreq", static_cast<float>(a.num("subguard", 0.0)) });
+    // Applied after run() pins both mixes at 100%.
+    if (a.has("distmix"))
+        p.push_back({ "distMix", static_cast<float>(a.num("distmix", 100.0)) });
+    if (a.has("mix"))
+        p.push_back({ "globalMix", static_cast<float>(a.num("mix", 100.0)) });
     return p;
 }
 
@@ -377,6 +386,84 @@ int testDrive(const Args& a, const juce::File& outDir)
     std::cout << "\nCSV: " << file.getFullPathName() << "\n";
     return 0;
 }
+
+//==============================================================================
+// Low tones through each clip type with Sub Guard off and at several crossovers:
+// how much the drive distorts a sub, and whether the fundamental keeps its level.
+int testLowEnd(const Args& a, const juce::File& outDir)
+{
+    const double sr = a.num("rate", 44100.0);
+    const auto freqs = parseList(a.str("freqs", "40,50,60,80,100,125,160,200,250"));
+    const auto guards = parseList(a.str("subguards", "0,60,100,150"));
+    const auto drives = parseList(a.str("drives", "20,50,80"));
+    const auto levels = parseList(a.str("levels", "-12"));
+    const int st = juce::jlimit(0, 2, static_cast<int>(a.num("os", 2)));
+    const auto clips = clipList(a);
+    auto common = commonParams(a);
+    // --subguard would fight the sweep: drop it.
+    common.erase(std::remove_if(common.begin(), common.end(),
+                                [](const auto& p) { return p.first == "subGuardFreq"; }),
+                 common.end());
+
+    juce::StringArray csv;
+    csv.add("clip,subguard_hz,level_dbfs,drive,freq_hz,fund_gain_db,rms_gain_db,out_peak_dbfs,"
+            "thd_pct,thd_db,inharmonic_dbc");
+
+    // THD % per clip, level, drive, Sub Guard and tone, for the summary.
+    std::map<int, std::map<double, std::map<double, std::map<double, std::vector<double>>>>> thd;
+    for (int clip : clips)
+        for (double sg : guards)
+            for (double level : levels)
+                for (double d : drives)
+                    for (double f : freqs)
+                    {
+                        Point pt;
+                        pt.params = common;
+                        pt.params.push_back({ "subGuardFreq", static_cast<float>(sg) });
+                        pt.params.push_back({ "clipType", static_cast<float>(clip) });
+                        pt.params.push_back({ "distortionAmount", static_cast<float>(d) });
+                        pt.stages = st;
+                        pt.sampleRate = sr;
+                        pt.freq = f;
+                        pt.levelDbfs = level;
+                        const auto r = run(pt);
+                        const auto& t = r.tone;
+                        csv.add(juce::String(kClipNames[clip]) + "," + fmt(sg, 0) + "," + fmt(level, 1)
+                                + "," + fmt(d, 1) + "," + fmt(r.actualFreq, 2) + ","
+                                + fmt(t.fundamentalDb - level) + "," + fmt(t.rmsDbfs - level) + ","
+                                + fmt(t.peakDbfs) + "," + fmt(t.thdPercent) + "," + fmt(t.thdDb) + ","
+                                + fmt(t.inharmonicDbc));
+                        thd[clip][level][d][sg].push_back(t.thdPercent);
+                        std::cerr << "." << std::flush;
+                    }
+    std::cerr << "\n";
+
+    const auto file = outDir.getChildFile("lowend.csv");
+    if (! writeCsv(file, csv))
+        return 1;
+
+    std::cout << "Low end: THD (%) by tone, oversampling " << kStageNames[st] << ", " << sr
+              << " Hz. Sub Guard 0 = off.\n";
+    for (double level : levels)
+        for (double d : drives)
+        {
+            std::cout << "\nInput " << fmt(level, 0) << " dBFS, drive " << fmt(d, 0) << "\n"
+                      << std::left << std::setw(14) << "Clip" << std::setw(6) << "SG";
+            for (double f : freqs)
+                std::cout << std::setw(7) << fmt(f, 0);
+            std::cout << "\n";
+            for (int clip : clips)
+                for (double sg : guards)
+                {
+                    std::cout << std::setw(14) << kClipNames[clip] << std::setw(6) << fmt(sg, 0);
+                    for (double v : thd[clip][level][d][sg])
+                        std::cout << std::setw(7) << fmt(v, 1);
+                    std::cout << "\n";
+                }
+        }
+    std::cout << "\nCSV: " << file.getFullPathName() << "\n";
+    return 0;
+}
 } // namespace
 
 //==============================================================================
@@ -389,16 +476,18 @@ int main(int argc, char* argv[])
     {
         std::cout <<
             "Objective measurements of Sledge Distortion (Monolit Beatz)\n\n"
-            "  --test aliasing|drive        which measurement\n"
+            "  --test aliasing|drive|lowend which measurement\n"
             "  --out <dir>                  where the CSV goes (default: measure)\n"
             "  --clip all|0,1,..            clip types (0 Brutal Fuzz .. 6 Decimator; default all)\n"
             "  --rate <Hz>                  sample rate (default 44100)\n"
             "  --autogain on|off  --extreme on|off  --cleanboost on|off\n"
-            "  --shape <-100..100>  --subguard <Hz>\n\n"
+            "  --shape <-100..100>  --subguard <Hz>  --distmix <0-100>  --mix <0-100> (both 100)\n\n"
             "  aliasing: --drive <0-100> (80)  --level <dBFS> (-6)\n"
             "            --freqs 1000,2500,..  --os 0,1,2 (Off,2x,4x; default all)\n"
             "  drive:    --levels -24,-12,-6  --drives 0,0.5,..  --freq <Hz> (1000)\n"
-            "            --os 0|1|2 (default 2 = 4x, the plugin default)\n";
+            "            --os 0|1|2 (default 2 = 4x, the plugin default)\n"
+            "  lowend:   --freqs 40,50,..,250  --subguards 0,60,100,150 (0 = off)\n"
+            "            --drives 20,50,80  --levels -12  --os 0|1|2 (default 4x)\n";
         return args.has("help") ? 0 : 1;
     }
 
@@ -406,6 +495,7 @@ int main(int argc, char* argv[])
     const auto test = args.str("test", "");
     if (test == "aliasing") return testAliasing(args, outDir);
     if (test == "drive")    return testDrive(args, outDir);
+    if (test == "lowend")   return testLowEnd(args, outDir);
     std::cerr << "Unknown --test " << test << "\n";
     return 1;
 }

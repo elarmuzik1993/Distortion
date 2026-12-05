@@ -10,6 +10,10 @@ For each pairing (Sledge clip type <-> Saturn style) and each Sledge drive:
      long-term spectrum of each, loudness-matched, in seven bands.
 Writes tones.csv, di.csv, summary.md and the loudness-matched renders (audio/, -18 LUFS).
 
+With --freqs, steps 3-4 are replaced by low tones: THD and fundamental gain of each tone at
+-12 / -6 dBFS, Sledge with Sub Guard off (a single full-range stage, like Saturn's one band)
+and at its 60 Hz default. Writes lowend.csv and lowend.md.
+
 The analysis mirrors Source/Tools/Measure.h (tone on an odd FFT bin, rectangular window, so
 every product lands on one bin and is named harmonic or alias). Results and method:
 docs/MEASUREMENTS.md. Runs both plugins in-process through Spotify's pedalboard, so it needs
@@ -19,6 +23,7 @@ Saturn 2 installed and licensed on this machine, and a Release build of Sledge's
   python scripts/compare_saturn.py --out build-rel/saturn_compare \\
       --di riff.wav --di take2.wav:30:30           # file[:start s[:length s]], 44.1 kHz
   python scripts/compare_saturn.py --out build-rel/saturn_compare --summary   # tables again
+  python scripts/compare_saturn.py --out build-rel/saturn_lowend --freqs 40,50,60,80,100,125,160,200,250
 """
 
 import argparse
@@ -53,6 +58,8 @@ PAIRS = [
 DRIVES = (20, 50, 80)
 MATCH_DB = -12.0
 LEVELS_DB = (-24.0, -12.0, -6.0)
+LOW_LEVELS_DB = (-12.0, -6.0)
+SUB_GUARD_MAX_HZ = 200.0  # subGuardFreq runs 0..200 Hz with skew 0.5
 BANDS = [(20, 100), (100, 300), (300, 1000), (1000, 3000), (3000, 6000), (6000, 12000), (12000, 20000)]
 METER = pyln.Meter(SR)
 
@@ -72,11 +79,12 @@ def run(p, mono):
 
 # ---------------------------------------------------------------- plugins
 
-def set_sledge(p, clip, drive):
+def set_sledge(p, clip, drive, sub_guard_hz=0.0):
     p.clip_type = clip
     for k, v in dict(distortion_amount=drive / 100.0, distortion_mix=1.0, global_mix=1.0, input_gain=0.5,
                      output_gain=0.5, waveshaper_mix=0.0, tone=1.0, shape=0.5,
-                     sub_guard_frequency=0.0).items():  # Sub Guard 0 Hz = off; it defaults to 60
+                     # Sub Guard 0 Hz = off; it defaults to 60
+                     sub_guard_frequency=(sub_guard_hz / SUB_GUARD_MAX_HZ) ** 0.5).items():
         p.parameters[k].raw_value = v
     for k, v in dict(auto_gain=True, compressor_enable=False, extreme=False, clean_boost=False,
                      clean_mode=False, lfo_enable=False, legacy_filter=False, mono_input=False,
@@ -85,6 +93,9 @@ def set_sledge(p, clip, drive):
     assert p.clip_type == clip, p.clip_type
     assert abs(float(p.parameters["distortion_amount"].string_value) - drive) < 0.01
     assert p.parameters["shape"].string_value == "Flat"
+    if sub_guard_hz:
+        got = float(p.parameters["sub_guard_frequency"].string_value.split()[0])
+        assert abs(got - sub_guard_hz) < 0.5, p.parameters["sub_guard_frequency"].string_value
 
 
 def load_sledge(path):
@@ -148,7 +159,8 @@ def tone(p, freq, level_db):
     return dict(thd=100 * np.sqrt(sum(harm.values()) / fund),
                 harm={m: 10 * np.log10(harm.get(m, 1e-30) / fund) for m in range(2, 6)},
                 worst_alias=10 * np.log10(max(audible) / fund) if audible else -200.0,
-                gain=db(np.sqrt(np.mean(y ** 2))) - (level_db - 3.0103))
+                gain=db(np.sqrt(np.mean(y ** 2))) - (level_db - 3.0103),
+                fund_gain=db(2 * np.sqrt(fund) / N) - level_db)
 
 
 def match_saturn(p, style, target):
@@ -249,6 +261,66 @@ def measure(args):
             w.writerows(rows)
 
 
+def lowend(args):
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    freqs = [float(f) for f in args.freqs.split(",")]
+    sledge, saturn = load_sledge(args.sledge), load_saturn(args.saturn)
+    rows = []
+    for clip, style in PAIRS:
+        for drive in DRIVES:
+            set_sledge(sledge, clip, drive)
+            target = tone(sledge, 1000, MATCH_DB)["thd"]
+            sat_drive = round(100 * match_saturn(saturn, style, target), 1)
+            log(f"{clip} {drive}: THD {target:.1f}% -> {style} drive {sat_drive}%")
+            base = dict(clip=clip, style=style, sledge_drive=drive, saturn_drive=sat_drive)
+            for who, p, sg in (("Sledge", sledge, 0.0), ("Sledge SG 60", sledge, 60.0), ("Saturn", saturn, None)):
+                if sg is not None:
+                    set_sledge(p, clip, drive, sg)
+                for lvl in LOW_LEVELS_DB:
+                    for f in freqs:
+                        t = tone(p, f, lvl)
+                        rows.append(dict(base, plugin=who, level_db=lvl, freq_hz=f, thd_pct=round(t["thd"], 2),
+                                         fund_gain_db=round(t["fund_gain"], 2), gain_db=round(t["gain"], 2),
+                                         **{f"h{m}_dbc": round(v, 1) for m, v in t["harm"].items()}))
+    with open(out / "lowend.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+def lowend_summary(out):
+    rows = list(csv.DictReader(open(out / "lowend.csv")))
+    freqs = sorted({float(r["freq_hz"]) for r in rows})
+    T = defaultdict(dict)
+    for r in rows:
+        T[(r["clip"], r["sledge_drive"], float(r["level_db"]))][(r["plugin"], float(r["freq_hz"]))] = r
+    lines = []
+    for lvl in LOW_LEVELS_DB:
+        lines += [f"### THD (%) by tone at {lvl:.0f} dBFS (Sledge Sub Guard off / Saturn / Sledge Sub Guard 60)", "",
+                  "| Sledge | Saturn 2 | " + " | ".join(f"{f:.0f} Hz" for f in freqs) + " |",
+                  "|---|---|" + "---|" * len(freqs)]
+        for (clip, drive, level), by in T.items():
+            if level != lvl:
+                continue
+            first = by[("Saturn", freqs[0])]
+            cells = [f"{float(by[('Sledge', f)]['thd_pct']):.1f} / {float(by[('Saturn', f)]['thd_pct']):.1f}"
+                     f" / {float(by[('Sledge SG 60', f)]['thd_pct']):.1f}" for f in freqs]
+            lines.append(f"| {clip} {drive} | {first['style']} {first['saturn_drive']}% | " + " | ".join(cells) + " |")
+        lines.append("")
+    lines += ["### Fundamental gain (dB), worst over the tones and levels", "",
+              "| Sledge | Sledge off | Sledge SG 60 | Saturn |", "|---|---|---|---|"]
+    worst = defaultdict(lambda: defaultdict(lambda: 1e9))
+    for r in rows:
+        k = (r["clip"], r["sledge_drive"])
+        worst[k][r["plugin"]] = min(worst[k][r["plugin"]], float(r["fund_gain_db"]))
+    for (clip, drive), by in worst.items():
+        lines.append(f"| {clip} {drive} | {by['Sledge']:+.1f} | {by['Sledge SG 60']:+.1f} | {by['Saturn']:+.1f} |")
+    text = "\n".join(lines) + "\n"
+    (out / "lowend.md").write_text(text, encoding="utf-8")
+    print(text)
+
+
 def summary(out):
     tones = list(csv.DictReader(open(out / "tones.csv")))
     dis = list(csv.DictReader(open(out / "di.csv")))
@@ -298,7 +370,13 @@ def main():
     ap.add_argument("--sledge", default=str(SLEDGE), help="Sledge's VST3 binary (inside the bundle)")
     ap.add_argument("--saturn", default=str(SATURN))
     ap.add_argument("--summary", action="store_true", help="only print the tables from an earlier run")
+    ap.add_argument("--freqs", help="low tones instead of the 1 kHz / DI run, e.g. 40,50,60,80,100")
     args = ap.parse_args()
+    if args.freqs:
+        if not args.summary:
+            lowend(args)
+        lowend_summary(Path(args.out))
+        return
     if not args.summary:
         if not args.di:
             ap.error("give at least one --di")
