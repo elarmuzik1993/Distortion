@@ -10,9 +10,9 @@
   (`Source/DriveTaper.h`, `docs/plans/2026-12-05-gentle-drive-design.md`; state version 5
   migrates old sessions and presets). Owner heard it in a DAW and approved it. Knobs renamed
   (labels and host names, IDs kept): Distortion Amount -> Drive, Dist Mix -> Blend, Wave Mix ->
-  Harmonics (AGENTS.md "Knob names vs parameter IDs").
-- Measurements: `docs/MEASUREMENTS.md`. `verify.sh` passes 2026-12-05 (Windows, 7380
-  assertions). Report backend live since 2026-11-30.
+  Harmonics (AGENTS.md "Knob names vs parameter IDs"). Title logo: outline MONOLIT traced from
+  the README's 697 px logo (`scripts/make_logo.py`), a stopgap until a vector original exists.
+- Measurements: `docs/MEASUREMENTS.md`. `verify.sh` passes 2026-12-05 (Windows, 7380 assertions).
 
 ## Next
 1. EXTREME next: brainstorm into `docs/plans/` what EXTREME and a new EXTREME 2x do beyond push
@@ -23,10 +23,10 @@
    Deferred minors: tamer ignores a per-sample LFO; Clean Boost steps 6 dB at 0.5% (auto-gain
    off); migrated LFO swing / post Shape move; `DriveTaper::voicing()` unused.
 3. Owner: in a host, Report a Bug (Send off until you type) and Randomize (back / forward,
-   Mutate; should a preset reset history?).
+   Mutate; should a preset reset history?). Find a vector MONOLIT logo (SVG/PDF) for the title.
 4. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
    on `main` keeping its STATE.md, verify, PR; commit CI `bench-instructions` as the baseline JSON).
-5. Owner: `Backend` health run (2026-12-07), delete `setup-test` rows; Release host pass; website.
+5. Owner: `Backend` health run (2026-12-07; report backend live since 2026-11-30), delete `setup-test` rows; Release host pass; website.
 
 ## Decisions
 - Sound (owner): normal mode gentle like Saturn 2; EXTREME lo-fi grit; new EXTREME 2x; keep all features.

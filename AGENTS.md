@@ -258,7 +258,7 @@ Cracked-glass / diamond-plate artwork behind the editor. `Resources/ui_texture.p
 - `Source/Nam/`: NAM profiles: `NamProfile` (model + `ResamplingIsland`), `ProfileLibrary` (the browsable, importing Profiles folder). See "NAM profile browser" above.
 - `Source/Diagnostics/`: bug-reporting subsystem (`diag` namespace) — sink, store, composer, sender, transport. See "Diagnostics / Bug Reporting" above.
 - `Source/Tools/`: headless console tools — `RenderHarness` (audition; `--signal 808|bassnote`, `--shape <v>`, `--preset <name>`; the drive's noise is seeded, `--seed <n>` default 1, so renders repeat byte for byte), `SoakHarness` (stress), `UiSnapshot` (editor screenshots), `MeasureHarness` (`DistortionMeasure`: aliasing, drive-curve and low-end / Sub Guard measurements to CSV, analysis in `Measure.h`; build it Release; results and method in `docs/MEASUREMENTS.md`).
-- `Resources/`: embedded binary data — `ui_texture.png` / `ui_texture_extreme.png` (see "UI Texture" below), logo, Orbitron fonts.
+- `Resources/`: embedded binary data — `ui_texture.png` / `ui_texture_extreme.png` (see "UI Texture" below), the title logo (`Logo Title.png`: outline MONOLIT, red on transparent, made by `scripts/make_logo.py` from `docs/images/logo.png`; drawn at most 46% of the title strip high, `LogoTitle::getLogoBounds`), Orbitron fonts.
 - `installer/`: Inno Setup script (Windows), `macos/` (pkg build), `linux/` (install.sh, uninstall.sh and README.txt shipped in the tarball).
 - `library/`: Shared utility code.
 - `scripts/`: Python fix scripts and build utilities; `compare_saturn.py` (Sledge vs FabFilter Saturn 2 through pedalboard, drive matched by THD; `sledge_state.py` strips a recalled NAM profile from a host state; results in `docs/MEASUREMENTS.md`).
