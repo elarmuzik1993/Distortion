@@ -1479,6 +1479,15 @@ public:
     void runTest() override;
 };
 
+/** Distortion Amount in the processor, normal mode: clean at the bottom, a gentle build-up
+    to today's 100%, no cliff, and old sessions and presets keeping their drive. */
+class GentleDriveTests : public juce::UnitTest
+{
+public:
+    GentleDriveTests() : UnitTest("Gentle Drive", TestCategories::DSP) {}
+    void runTest() override;
+};
+
 // DistortionMeasure's analysis (Source/Tools/Measure.h): the bin split on known signals.
 class MeasureAnalysisTests : public juce::UnitTest
 {
@@ -1569,6 +1578,7 @@ inline void registerAllTests()
     static ClipPolarityTests clipPolarityTests;
     static DriveTaperTests driveTaperTests;
     static GentleCurveTests gentleCurveTests;
+    static GentleDriveTests gentleDriveTests;
 }
 
 #endif // JUCE_DEBUG

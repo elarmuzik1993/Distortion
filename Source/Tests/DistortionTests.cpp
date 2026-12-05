@@ -5810,7 +5810,9 @@ void ProcessBlockDecompTest::runTest()
     {
         p.setRateAndBufferSizeDetails(48000.0, 512);
         p.prepareToPlay(48000.0, 512);
-        TestUtilities::setParameter(p.parameters, "distortionAmount", 0.5f);
+        // 10%: the clip is fully wet there (it fades in from the dry signal at 0.5%), so
+        // its seeded noise reaches the output.
+        TestUtilities::setParameter(p.parameters, "distortionAmount", 10.0f);
         TestUtilities::setParameter(p.parameters, "compEnabled",       1.0f);
         TestUtilities::setParameter(p.parameters, "subGuardFreq",      0.4f);
         TestUtilities::setParameter(p.parameters, "lfoEnabled",        1.0f);
@@ -10983,6 +10985,196 @@ void GentleCurveTests::runTest()
         const int coarse = distinct(legacy);
         expect(fine > 500, "4096 steps gave " + juce::String(fine) + " levels");
         expect(coarse <= 12, "32 steps gave " + juce::String(coarse) + " levels");
+    }
+}
+
+void GentleDriveTests::runTest()
+{
+    constexpr double sr = 44100.0;
+    constexpr int block = 512;
+    const char* names[] = { "Brutal Fuzz", "Tube", "Bit Crusher", "Tape", "Transformer", "Diode", "Decimator" };
+
+    // One full-range stage, as docs/MEASUREMENTS.md measures it.
+    auto setUp = [=](PluginProcessor& p, int clip, float amount, bool autoGain)
+    {
+        p.seedNoiseForTesting(1);
+        p.setRateAndBufferSizeDetails(sr, block);
+        p.prepareToPlay(sr, block);
+        setParameter(p.parameters, "subGuardFreq", 0.0f);
+        setParameter(p.parameters, "distMix", 100.0f);
+        setParameter(p.parameters, "globalMix", 100.0f);
+        setParameter(p.parameters, "shape", 0.0f);
+        setParameter(p.parameters, "compEnabled", 0.0f);
+        setParameter(p.parameters, "extremeEnabled", 0.0f);
+        setParameter(p.parameters, "autoGainEnabled", autoGain ? 1.0f : 0.0f);
+        setParameter(p.parameters, "clipType", static_cast<float>(clip));
+        setParameter(p.parameters, "distortionAmount", amount);
+        p.prepareToPlay(sr, block);
+    };
+
+    // Plays a coherent sine through p, calling perBlock before each block; captures
+    // `capture` samples of channel 0 after `warm`.
+    auto play = [=](PluginProcessor& p, int bin, int fftSize, double levelDb, int warm, int capture,
+                   const std::function<void(int)>& perBlock = {})
+    {
+        const double amp = std::pow(10.0, levelDb / 20.0);
+        std::vector<float> out(static_cast<size_t>(capture));
+        juce::AudioBuffer<float> buf(2, block);
+        juce::MidiBuffer midi;
+        for (int start = 0; start < warm + capture; start += block)
+        {
+            if (perBlock)
+                perBlock(start);
+            for (int n = 0; n < block; ++n)
+            {
+                const long long idx = start + n;
+                const float s = static_cast<float>(amp * std::sin(juce::MathConstants<double>::twoPi
+                                                   * static_cast<double>((bin * idx) % fftSize) / fftSize));
+                buf.setSample(0, n, s);
+                buf.setSample(1, n, s);
+            }
+            p.processBlock(buf, midi);
+            for (int n = 0; n < block; ++n)
+            {
+                const int c = start + n - warm;
+                if (c >= 0 && c < capture)
+                    out[static_cast<size_t>(c)] = buf.getSample(0, n);
+            }
+        }
+        return out;
+    };
+
+    constexpr int N = 16384;
+    const int bin1k = measure::coherentBin(1000.0, sr, N);
+    auto tone = [&](int clip, float amount, double levelDb, bool autoGain = true)
+    {
+        PluginProcessor p;
+        setUp(p, clip, amount, autoGain);
+        const auto y = play(p, bin1k, N, levelDb, static_cast<int>(sr / 2), N);
+        return measure::analyseTone(y.data(), N, bin1k, sr);
+    };
+
+    beginTest("Clean at the bottom, gentle at 10%");
+    for (int c = 0; c < 7; ++c)
+    {
+        const double bottom = tone(c, 0.5f, -18.0).thdPercent;
+        const double ten = tone(c, 10.0f, -18.0).thdPercent;
+        expect(bottom < 0.1, juce::String(names[c]) + " at 0.5%: " + juce::String(bottom, 2) + "% THD");
+        expect(ten < (c == 2 ? 3.0 : 1.5), juce::String(names[c]) + " at 10%: " + juce::String(ten, 2) + "% THD");
+    }
+
+    beginTest("Never runs backwards");
+    for (int c = 0; c < 7; ++c)
+    {
+        double prev = -1.0;
+        for (float a : { 0.5f, 2.0f, 5.0f, 10.0f, 20.0f, 30.0f, 50.0f, 70.0f, 100.0f })
+        {
+            const double t = tone(c, a, -18.0).thdPercent;
+            if (prev >= 0.0)
+                expect(t >= 0.8 * prev - 0.05, juce::String(names[c]) + " fell to " + juce::String(t, 2)
+                       + "% at " + juce::String(a) + " from " + juce::String(prev, 2));
+            prev = t;
+        }
+    }
+
+    beginTest("100% is today's");
+    {
+        const double today[] = { 23.5, 7.3, 16.5, 10.1, 15.0, 20.5, 31.8 };  // MEASUREMENTS.md, -18 dBFS
+        for (int c = 0; c < 7; ++c)
+        {
+            const double t = tone(c, 100.0f, -18.0).thdPercent;
+            expectWithinAbsoluteError(t, today[c], 1.0, juce::String(names[c]) + " at 100%");
+        }
+    }
+
+    beginTest("Tube cleans up when quiet");
+    {
+        const double t = tone(1, 10.0f, -30.0).thdPercent;
+        expect(t < 0.5, "Tube at -30 dBFS, 10%: " + juce::String(t, 2) + "% THD");
+    }
+
+    beginTest("A fresh instance is gentle");
+    {
+        const double t = tone(0, 20.0f, -18.0).thdPercent;
+        expect(t > 0.5 && t < 3.0, "Brutal Fuzz at 20%: " + juce::String(t, 2) + "% THD");
+    }
+
+    beginTest("No cliff with auto-gain off");
+    {
+        constexpr int capture = 4096;
+        const int bin = measure::coherentBin(1000.0, sr, capture);
+        std::vector<float> knobs;
+        for (float a = 0.5f; a < 12.0f; a += 0.25f) knobs.push_back(a);
+        for (float a = 12.0f; a <= 100.0f; a += 2.0f) knobs.push_back(a);
+        for (int c = 0; c < 7; ++c)
+        {
+            PluginProcessor p;
+            setUp(p, c, 0.4f, false);
+            auto rmsAt = [&](float amount)
+            {
+                setParameter(p.parameters, "distortionAmount", amount);
+                const auto y = play(p, bin, capture, -18.0, static_cast<int>(sr / 10), capture);
+                return measure::analyseTone(y.data(), capture, bin, sr).rmsDbfs;
+            };
+            const double bypassed = rmsAt(0.4f);
+            double prev = rmsAt(0.5f);
+            expectWithinAbsoluteError(prev, bypassed, 0.1, juce::String(names[c]) + ": 0.4 -> 0.5%");
+            float prevKnob = 0.5f;
+            for (size_t i = 1; i < knobs.size(); ++i)
+            {
+                const double r = rmsAt(knobs[i]);
+                expect(std::abs(r - prev) <= 1.0, juce::String(names[c]) + ": " + juce::String(prevKnob) + " -> "
+                       + juce::String(knobs[i]) + "% moved " + juce::String(r - prev, 2) + " dB");
+                prev = r;
+                prevKnob = knobs[i];
+            }
+        }
+    }
+
+    // Biggest sample-to-sample output step of a 100 Hz sine at -18 dBFS (the sine's own
+    // is ~0.002), skipping the first 0.25 s.
+    auto biggestStep = [&](PluginProcessor& p, const std::function<void(int)>& perBlock, bool& finite)
+    {
+        const int len = static_cast<int>(sr * 2);
+        const int bin = measure::coherentBin(100.0, sr, len);
+        const auto y = play(p, bin, len, -18.0, 0, len, perBlock);
+        float worst = 0.0f;
+        finite = true;
+        for (size_t i = static_cast<size_t>(sr / 4); i < y.size(); ++i)
+        {
+            finite = finite && std::isfinite(y[i]);
+            worst = std::max(worst, std::abs(y[i] - y[i - 1]));
+        }
+        return worst;
+    };
+
+    beginTest("LFO through the fade does not click");
+    {
+        PluginProcessor p;
+        setUp(p, 0, 6.0f, true);
+        setParameter(p.parameters, "lfoEnabled", 1.0f);
+        setParameter(p.parameters, "lfoDestination", 0.0f);
+        setParameter(p.parameters, "lfoDepth", 10.0f);
+        setParameter(p.parameters, "lfoRate", 2.0f);
+        bool finite = false;
+        const float step = biggestStep(p, {}, finite);
+        expect(finite);
+        expect(step < 0.05f, "biggest step " + juce::String(step, 4));
+    }
+
+    beginTest("EXTREME toggled at 30% stays finite");
+    {
+        PluginProcessor p;
+        setUp(p, 1, 30.0f, true);
+        const int period = static_cast<int>(sr / 4);
+        bool finite = false;
+        const float step = biggestStep(p, [&](int start)
+        {
+            if (start % period < block)
+                setParameter(p.parameters, "extremeEnabled", ((start / period) % 2) ? 1.0f : 0.0f);
+        }, finite);
+        expect(finite);
+        expect(step < 0.25f, "biggest step " + juce::String(step, 4));
     }
 }
 

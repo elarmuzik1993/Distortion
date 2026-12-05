@@ -789,7 +789,11 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     const auto distParam = distortionAmountParam ? distortionAmountParam->load() : 0.0f;
     // Seed per-sample ramps to match what processBlock will compute on the first call.
     inputGainRamp.reset(std::pow(inGainParam / 50.0f, 1.5f));
-    driveRamp.reset(1.0f + (distParam / 100.0f) * 3.0f);
+    {
+        const bool extremeOn = extremeEnabledParam && extremeEnabledParam->load() > 0.5f;
+        const int clipNow = clipTypeParam ? static_cast<int>(clipTypeParam->load()) : 0;
+        driveRamp.reset(extremeOn ? DriveTaper::legacyDrive(distParam) : DriveTaper::drive(distParam, clipNow));
+    }
     distMixRamp.reset(distMixParam ? distMixParam->load() / 100.0f : 1.0f);
     extremePushRamp.reset(extremeEnabledParam && extremeEnabledParam->load() > 0.5f
                               ? DSPConstants::EXTREME_DRIVE_MULT : 1.0f);
@@ -1703,10 +1707,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     smoothedBoostDepth.setTargetValue(pb_cleanBoostOn ? 1.0f : 0.0f);
 
     // Calculate distortion drive from modulated parameter
-    float distortionDrive = 1.0f + (modulatedDistortionParam / 100.0f) * 3.0f;
+    // Normal mode: the per-clip dB taper (below unity at the bottom of the knob);
+    // EXTREME: today's 1x..4x, pushed below.
+    float distortionDrive = extremeEnabled ? DriveTaper::legacyDrive(modulatedDistortionParam)
+                                           : DriveTaper::drive(modulatedDistortionParam, clipType);
 
     // Validate distortion drive
-    if (std::isnan(distortionDrive) || std::isinf(distortionDrive) || distortionDrive < 1.0f)
+    if (! std::isfinite(distortionDrive) || distortionDrive <= 0.0f)
         distortionDrive = 1.0f;
 
     if (extremeEnabled)
@@ -3088,7 +3095,7 @@ float PluginProcessor::applyDistortionStage(float inputSample, int channel,
                                             float sampleMixAmount, float sampleDistortionParam)
 {
     // Bypass when distortion amount is negligible (< 0.5%)
-    if (sampleDistortionParam < 0.5f)
+    if (sampleDistortionParam < DSPConstants::DRIVE_BYPASS_BELOW)
         return inputSample;
 
     // Update harmonic-density envelope (sub-linear scaling: louder input → fewer harmonics).
@@ -3107,11 +3114,27 @@ float PluginProcessor::applyDistortionStage(float inputSample, int channel,
     const float harmonicScale = juce::jlimit(DSPConstants::HARMONIC_DENSITY_MIN_SCALE, 1.0f,
                                              1.0f / (1.0f + std::sqrt(clampedEnv)));
 
-    const float distorted = applyStudioDistortion(inputSample, currentGain, sampleDrive,
-        pb_clipType, pb_extremeEnabled ? 1.0f : harmonicScale, channel);
+    // Normal mode: the curves follow the knob (DriveTaper::voicing, filled for this clip
+    // type only, so Bit Crusher alone pays for its exp2); EXTREME keeps today's.
+    DriveTaper::Voicing voicing;
+    if (! pb_extremeEnabled)
+    {
+        voicing.gentle = true;
+        voicing.diodeDepth = DriveTaper::diodeDepth(sampleDistortionParam);
+        if (pb_clipType == 2)
+            voicing.bitSteps = DriveTaper::bitCrushSteps(sampleDistortionParam);
+    }
 
-    // Wet/dry mix (per-sample interpolated to prevent zipper noise)
-    return inputSample * (1.0f - sampleMixAmount) + distorted * sampleMixAmount;
+    // Below unity drive (the bottom of the normal-mode taper) the makeup lifts the
+    // output back, so turning down cleans the sound without making it quieter.
+    const float distorted = applyStudioDistortion(inputSample, currentGain, sampleDrive,
+        pb_clipType, pb_extremeEnabled ? 1.0f : harmonicScale, channel, voicing)
+        * DriveTaper::makeup(sampleDrive);
+
+    // Wet/dry mix (per-sample interpolated to prevent zipper noise). In normal mode the
+    // clip fades in over the first 10% of the knob, so 0.5% is the dry signal.
+    const float wetMix = sampleMixAmount * (pb_extremeEnabled ? 1.0f : DriveTaper::wet(sampleDistortionParam));
+    return inputSample * (1.0f - wetMix) + distorted * wetMix;
 }
 
 PluginProcessor::SampleControls PluginProcessor::advanceSampleControls(float lfoPhaseIncrement) noexcept
@@ -3138,8 +3161,8 @@ PluginProcessor::SampleControls PluginProcessor::advanceSampleControls(float lfo
         {
             c.distortionParam = juce::jlimit(0.0f, 100.0f,
                 pb_distortionParam + sampleLfoMod * 50.0f);
-            c.drive = 1.0f + (c.distortionParam / 100.0f) * 3.0f;
-            if (pb_extremeEnabled) c.drive *= DSPConstants::EXTREME_DRIVE_MULT;
+            c.drive = pb_extremeEnabled ? DriveTaper::legacyDrive(c.distortionParam) * DSPConstants::EXTREME_DRIVE_MULT
+                                        : DriveTaper::drive(c.distortionParam, pb_clipType);
         }
         else if (pb_lfoDestination == 3)
         {
