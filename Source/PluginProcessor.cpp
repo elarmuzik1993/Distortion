@@ -854,6 +854,10 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     toneFilterLow.prepare(spec);
     *toneFilterLow.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass(spec.sampleRate, initialToneFreq);
     toneFilterLow.reset();
+    lastToneLowFreq = initialToneFreq;
+    // Start the glide settled at the knob, so the first block does not sweep in.
+    toneLog = std::log2(juce::jlimit(2000.0f, std::min(20000.0f, (float)(spec.sampleRate * 0.45)), initialToneFreq));
+    toneWet = initialToneFreq < DSPConstants::TONE_OPEN_HZ ? 1.0f : 0.0f;
 
     // Clean Boost emphasis / de-emphasis high-shelves (oversampled rate).
     // Seed from the current toggle state so a restored "on" session starts settled.
@@ -875,6 +879,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     // buffers, then the per-block frequency smoother.
     const float sgFreq = subGuardFreqParam ? subGuardFreqParam->load() : DSPConstants::SUBGUARD_FREQ_DEFAULT;
     subGuardSplitter.prepare(spec, sgFreq, worstCaseOversampledBlockSize);
+    toneScratch.setSize(static_cast<int>(spec.numChannels), worstCaseOversampledBlockSize, false, true, true);
     // Block rate = baseSampleRate / blockSize (the smoother advances once per block).
     const double subGuardBlockRate = sampleRate / static_cast<double>(std::max(1, samplesPerBlock));
     subGuardSplitter.startTracking(sgFreq, subGuardBlockRate);
@@ -1244,6 +1249,7 @@ void PluginProcessor::rebuildOversampling(double sampleRate, int samplesPerBlock
     toneFilterLow.prepare(spec);
     *toneFilterLow.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass(spec.sampleRate, toneFreq);
     toneFilterLow.reset();
+    lastToneLowFreq = toneFreq;
 
     // Re-prepare Clean Boost shelves at the new oversampled rate (see prepareToPlay)
     emphasisFilter.prepare(spec);
@@ -1266,6 +1272,7 @@ void PluginProcessor::rebuildOversampling(double sampleRate, int samplesPerBlock
     const int oversampledBlockSize = static_cast<int>((expectedOversampledSize + latSamples) * 2 + 128);
     const float sgFreq = subGuardFreqParam ? subGuardFreqParam->load() : DSPConstants::SUBGUARD_FREQ_DEFAULT;
     subGuardSplitter.prepare(spec, sgFreq, oversampledBlockSize);
+    toneScratch.setSize(static_cast<int>(spec.numChannels), oversampledBlockSize, false, true, true);
 
     lastOversampledSampleRate = spec.sampleRate;
 
@@ -3138,6 +3145,61 @@ void PluginProcessor::applyPreCompression(juce::dsp::AudioBlock<float> block)
     }
 }
 
+void PluginProcessor::runToneFilter(ToneFilter& filter, float& lastHz, juce::dsp::AudioBlock<float> block)
+{
+    // A sub-block at a time while the cutoff glides (log2 Hz, pb_toneLogStart by
+    // pb_toneLogStep per sample). It always runs (into toneScratch while open), so
+    // swinging into range never replays stale memory, and the output crossfades
+    // dry -> filtered across the block in which Tone leaves or reaches open.
+    if (filter.state == nullptr)
+        return;
+    // In-place write into the Coefficients object. ProcessorDuplicator's per-channel
+    // IIR::Filter holds its own CoefficientsPtr that was initialised from .state in
+    // prepare() and aliases the same object — so writing through .state updates the
+    // coefficients read by every channel's Filter on the next process() call. No
+    // standby-swap is used for the tone filter: the swap exchanges only .state's pointer,
+    // which the per-channel Filter does not track. Audio thread is the sole writer and
+    // reader, sequenced, so no torn reads are possible.
+    // Butterworth Q matches JUCE's default inverseRootTwo used by makeLowPass(sr, freq).
+    constexpr double butterworthQ = 0.7071067811865476;
+    const size_t numSamples = block.getNumSamples();
+    const bool gliding = pb_toneLogStep != 0.0f;
+    const float wetStart = pb_toneWetStart, wetEnd = pb_toneWetEnd;
+    const bool inPlace = wetStart >= 1.0f && wetEnd >= 1.0f;
+    const size_t chans = std::min(block.getNumChannels(), static_cast<size_t>(toneScratch.getNumChannels()));
+    const float n = static_cast<float>(numSamples);
+    for (size_t s0 = 0; s0 < numSamples; s0 += DSPConstants::TONE_SUBBLOCK)
+    {
+        const size_t len = std::min(DSPConstants::TONE_SUBBLOCK, numSamples - s0);
+        const float mid = static_cast<float>(s0) + 0.5f * static_cast<float>(len);
+        const float hz = gliding ? std::exp2(pb_toneLogStart + pb_toneLogStep * mid) : pb_toneTargetHz;
+        if (hz != lastHz)
+        {
+            writeSecondOrderLowPassCoeffs(*filter.state, pb_toneSampleRate, hz, butterworthQ);
+            lastHz = hz;
+        }
+
+        auto sub = block.getSubBlock(s0, len);
+        if (inPlace)
+        {
+            filter.process(juce::dsp::ProcessContextReplacing<float>(sub));
+            continue;
+        }
+        auto scratch = juce::dsp::AudioBlock<float>(toneScratch).getSubsetChannelBlock(0, chans).getSubBlock(0, len);
+        scratch.copyFrom(sub.getSubsetChannelBlock(0, chans));
+        filter.process(juce::dsp::ProcessContextReplacing<float>(scratch));
+        if (wetStart <= 0.0f && wetEnd <= 0.0f)
+            continue;   // open: the filter only stays warm
+        for (size_t ch = 0; ch < chans; ++ch)
+        {
+            float* y = sub.getChannelPointer(ch);
+            const float* f = scratch.getChannelPointer(ch);
+            for (size_t i = 0; i < len; ++i)
+                y[i] += (wetStart + (wetEnd - wetStart) * static_cast<float>(s0 + i) / n) * (f[i] - y[i]);
+        }
+    }
+}
+
 float PluginProcessor::applyDistortionStage(float inputSample, int channel,
                                             float currentGain, float sampleDrive,
                                             float sampleMixAmount, float sampleDistortionParam,
@@ -3779,34 +3841,25 @@ void PluginProcessor::applyAutoGainAndISP(juce::AudioBuffer<float>& buffer)
     const float toneFreq = pb_modulatedToneFreq;
     const float waveshaperMix = *waveshaperMixParam;
 
-    // Update tone filter coefficients if frequency changed (RT-safe in-place write)
-    if (std::abs(toneFreq - lastToneFreq) > 1.0f && toneFilter.state != nullptr)
+    // The cutoff this block heads for, clamped well below Nyquist, and whether Tone is
+    // open (at or above TONE_OPEN_HZ the output takes the unfiltered signal, as before).
+    pb_toneSampleRate = currentSampleRate * oversamplingFactor;
+    pb_toneTargetHz = juce::jlimit(2000.0f, std::min(20000.0f, (float)(pb_toneSampleRate * 0.45)), toneFreq);
+    const float toneTargetLog = std::log2(pb_toneTargetHz);
+    pb_toneWetEnd = toneFreq < DSPConstants::TONE_OPEN_HZ ? 1.0f : 0.0f;
+    if (lastToneFreq < 0.0f)   // after a reset: start settled, no glide in
     {
-        const double toneSampleRate = currentSampleRate * oversamplingFactor;
-        // Clamp frequency to valid range (well below Nyquist)
-        const float clampedToneFreq = juce::jlimit(2000.0f, std::min(20000.0f, (float)(toneSampleRate * 0.45)), toneFreq);
-        // Butterworth Q matches JUCE's default inverseRootTwo used by makeLowPass(sr, freq).
-        constexpr double butterworthQ = 0.7071067811865476;
-        // In-place write into the Coefficients object. ProcessorDuplicator's per-channel
-        // IIR::Filter holds its own CoefficientsPtr that was initialised from .state in
-        // prepare() and aliases the same object — so writing through .state here updates
-        // the coefficients read by every channel's Filter on the next process() call.
-        // No standby-swap is used for the tone filter: the swap exchanges only .state's
-        // pointer, which the per-channel Filter does not track. Audio thread is the sole
-        // writer and reader, sequenced, so no torn reads are possible.
-        writeSecondOrderLowPassCoeffs(*toneFilter.state, toneSampleRate, clampedToneFreq, butterworthQ);
-        if (toneFilterLow.state != nullptr)
-            writeSecondOrderLowPassCoeffs(*toneFilterLow.state, toneSampleRate, clampedToneFreq, butterworthQ);
-        lastToneFreq = toneFreq;
+        toneLog = toneTargetLog;
+        toneWet = pb_toneWetEnd;
     }
+    pb_toneWetStart = toneWet;
+    pb_toneLogStart = toneLog;
+    pb_toneLogStep  = std::abs(toneLog - toneTargetLog) < 1.0e-4f || pb_numSamples == 0
+                    ? 0.0f : (toneTargetLog - toneLog) / static_cast<float>(pb_numSamples);
+    toneLog = toneTargetLog;
+    toneWet = pb_toneWetEnd;
 
-    // Lambda for tone filter processing
-    auto applyToneFilter = [&]() {
-        if (toneFreq < 19500.0f && toneFilter.state != nullptr)
-        {
-            toneFilter.process(juce::dsp::ProcessContextReplacing<float>(pb_oversampledBlock));
-        }
-    };
+    auto applyToneFilter = [&]() { runToneFilter(toneFilter, lastToneFreq, pb_oversampledBlock); };
 
     // Lambda for waveshaper processing
     auto applyWaveshaper = [&]() {
@@ -3951,11 +4004,14 @@ void PluginProcessor::applyAutoGainAndISP(juce::AudioBuffer<float>& buffer)
     // ========== SUB GUARD: Phase-match low branch to the high branch's tone filter ==========
     // Apply an identical tone LP (with its own state) to the clean low band so both
     // bands share the same magnitude/phase response at the recombine sum. Gated on the
-    // same bypass condition as the high-branch tone filter. Warm, like the splitter.
-    if (pb_subGuardSplitRan && toneFreq < 19500.0f && toneFilterLow.state != nullptr)
+    // same open point as the high-branch tone filter, crossfading with the same weights.
+    // Warm and gliding exactly like the high branch's (runToneFilter): an abrupt
+    // coefficient change glitches even a bass-only band, since the filter's memory holds
+    // values at the signal's level.
+    if (pb_subGuardSplitRan && toneFilterLow.state != nullptr)
     {
         auto lowBlockTone = juce::dsp::AudioBlock<float>(subGuardSplitter.getLowBand()).getSubBlock(0, pb_numSamples);
-        toneFilterLow.process(juce::dsp::ProcessContextReplacing<float>(lowBlockTone));
+        runToneFilter(toneFilterLow, lastToneLowFreq, lowBlockTone);
     }
 
     // ========== SUB GUARD: Add clean low band back after all nonlinear processing ==========
@@ -4415,6 +4471,7 @@ void PluginProcessor::resetDSPState()
     // Force filter coefficient update on next processBlock by invalidating cache
     lastHighPassFreq = -1.0f;
     lastToneFreq = -1.0f;
+    lastToneLowFreq = -1.0f;
 }
 
 void PluginProcessor::updateCleanBoostCoefficients(float depth, double sampleRate)

@@ -1375,6 +1375,73 @@ void LFODestinationTests::runTest()
     beginTest("Destination 4: Output gain modulation");
     testDestination(4, "outputGain", 50.0f);
 
+    beginTest("A fast LFO on Tone does not click");
+    {
+        // Biggest sample-to-sample step of a 100 Hz sine at -18 dBFS through Brutal Fuzz
+        // (30%), skipping the first 0.25 s. A filter sweep only removes highs, so a clean
+        // one never steps further than the open filter does with the LFO off.
+        constexpr double sr = 44100.0;
+        constexpr int block = 512;
+        auto biggestStep = [&](float tone, bool lfo, float depth = 100.0f, float subGuard = 0.0f)
+        {
+            PluginProcessor p;
+            p.seedNoiseForTesting(1);
+            p.setRateAndBufferSizeDetails(sr, block);
+            TestUtilities::setParameter(p.parameters, "subGuardFreq", subGuard);
+            TestUtilities::setParameter(p.parameters, "clipType", 0.0f);
+            TestUtilities::setParameter(p.parameters, "distortionAmount", 30.0f);
+            TestUtilities::setParameter(p.parameters, "tone", tone);
+            TestUtilities::setParameter(p.parameters, "lfoEnabled", lfo ? 1.0f : 0.0f);
+            TestUtilities::setParameter(p.parameters, "lfoDestination", 1.0f);
+            TestUtilities::setParameter(p.parameters, "lfoWaveform", 0.0f);
+            TestUtilities::setParameter(p.parameters, "lfoRate", 15.0f);
+            TestUtilities::setParameter(p.parameters, "lfoDepth", depth);
+            p.prepareToPlay(sr, block);
+            const int len = static_cast<int>(sr * 2);
+            const double amp = std::pow(10.0, -18.0 / 20.0);
+            juce::AudioBuffer<float> buf(2, block);
+            juce::MidiBuffer midi;
+            float prev = 0.0f, worst = 0.0f;
+            for (int start = 0; start < len; start += block)
+            {
+                for (int n = 0; n < block; ++n)
+                {
+                    const float s = static_cast<float>(amp * std::sin(juce::MathConstants<double>::twoPi * 100.0
+                                                                      * (start + n) / sr));
+                    buf.setSample(0, n, s);
+                    buf.setSample(1, n, s);
+                }
+                p.processBlock(buf, midi);
+                for (int n = 0; n < block; ++n)
+                {
+                    const float y = buf.getSample(0, n);
+                    if (start + n > sr / 4)
+                        worst = std::max(worst, std::abs(y - prev));
+                    prev = y;
+                }
+            }
+            return worst;
+        };
+        const float open = biggestStep(20000.0f, false);
+        for (float tone : { 20000.0f, 6000.0f })
+        {
+            const float step = biggestStep(tone, true);
+            expect(step < open * 1.15f + 0.0005f, "Tone " + juce::String(tone) + ": biggest step "
+                   + juce::String(step, 5) + ", open filter " + juce::String(open, 5));
+        }
+        // 2-8 kHz: never reaches the 19.5 kHz point where the filter used to switch off.
+        const float inside = biggestStep(4000.0f, true, 50.0f);
+        expect(inside < open * 1.15f + 0.0005f, "Tone 4000 at half depth: biggest step "
+               + juce::String(inside, 5) + ", open filter " + juce::String(open, 5));
+        // Sub Guard on: its clean low band carries a copy of the tone filter too.
+        const float openSg = biggestStep(20000.0f, false, 100.0f, 100.0f);
+        const float sweptSg = biggestStep(20000.0f, true, 100.0f, 100.0f);
+        expect(sweptSg < openSg * 1.15f + 0.0005f, "Sub Guard 100 Hz: biggest step "
+               + juce::String(sweptSg, 5) + ", open filter " + juce::String(openSg, 5));
+        logMessage("Tone LFO steps: open " + juce::String(open, 5) + ", inside " + juce::String(inside, 5)
+                   + ", Sub Guard open " + juce::String(openSg, 5) + " / swept " + juce::String(sweptSg, 5));
+    }
+
     beginTest("Extreme depth doesn't cause NaN on any destination");
     {
         PluginProcessor processor;
@@ -3372,6 +3439,12 @@ namespace
         const char* name;
         ParamList overrides;
         double toleranceDb = kGoldenToleranceDb;
+        // A quantiser (Bit Crusher) turns the tiny differences between compilers into
+        // rare one-step flips: a sample on a level's edge lands on the other side. Such
+        // a case may have up to flipFraction of its samples over toleranceDb, none over
+        // flipLimitDb. A knob change moves every sample, so it still fails.
+        double flipFraction = 0.0;
+        double flipLimitDb  = 0.0;
     };
 
     std::vector<GoldenCase> goldenCases()
@@ -3379,7 +3452,9 @@ namespace
         return {
             { "clip_brutal_fuzz", { { "clipType", 0.0f } } },
             { "clip_tube",        { { "clipType", 1.0f } } },
-            { "clip_bit_crusher", { { "clipType", 2.0f } } },
+            // One step of its quantiser measured -60 to -68 dBFS at the output; a 1e-6 nudge
+            // to the input (about another compiler's rounding) flipped 25 of 44,100 samples.
+            { "clip_bit_crusher", { { "clipType", 2.0f } }, kGoldenToleranceDb, 0.005, -45.0 },
             { "clip_tape",        { { "clipType", 3.0f } } },
             { "clip_transformer", { { "clipType", 4.0f } } },
             { "clip_diode",       { { "clipType", 5.0f } } },
@@ -3549,8 +3624,11 @@ void GoldenAudioTests::runTest()
             continue;
         }
 
-        double maxErr = 0.0;
-        int maxCh = 0, maxIdx = 0;
+        // The largest error, and the samples over the limit ("flips"): a case with a
+        // quantiser may have a few, each at most flipLimitDb (see GoldenCase).
+        const double limit = juce::Decibels::decibelsToGain(c.toleranceDb, -1000.0);
+        double maxErr = 0.0, maxInlier = 0.0;
+        int maxCh = 0, maxIdx = 0, flips = 0;
         for (int ch = 0; ch < rendered.getNumChannels(); ++ch)
         {
             const auto* a = rendered.getReadPointer(ch);
@@ -3559,15 +3637,22 @@ void GoldenAudioTests::runTest()
             {
                 const double e = std::abs(static_cast<double>(a[i]) - static_cast<double>(b[i]));
                 if (e > maxErr) { maxErr = e; maxCh = ch; maxIdx = i; }
+                if (e > limit) ++flips; else maxInlier = std::max(maxInlier, e);
             }
         }
+        const int total = rendered.getNumChannels() * rendered.getNumSamples();
+        const int allowedFlips = static_cast<int>(c.flipFraction * total);
 
         const auto where = " (channel " + juce::String(maxCh) + ", sample " + juce::String(maxIdx) + ")";
-        logMessage(juce::String(c.name) + ": max error " + goldenDbText(maxErr) + where);
-        expect(maxErr <= juce::Decibels::decibelsToGain(c.toleranceDb, -1000.0),
-               juce::String("Golden '") + c.name + "' differs from its reference: max error "
-               + goldenDbText(maxErr) + where + ", limit " + juce::String(c.toleranceDb, 0)
-               + " dBFS. If the sound change is intended, regenerate with "
+        logMessage(juce::String(c.name) + ": max error " + goldenDbText(maxErr) + where + ", "
+                   + juce::String(flips) + " of " + juce::String(total) + " samples over "
+                   + juce::String(c.toleranceDb, 0) + " dBFS, the rest within " + goldenDbText(maxInlier));
+        const bool ok = flips <= allowedFlips
+                     && (flips == 0 || maxErr <= juce::Decibels::decibelsToGain(c.flipLimitDb, -1000.0));
+        expect(ok, juce::String("Golden '") + c.name + "' differs from its reference: max error "
+               + goldenDbText(maxErr) + where + ", " + juce::String(flips) + " samples over the "
+               + juce::String(c.toleranceDb, 0) + " dBFS limit (" + juce::String(allowedFlips)
+               + " allowed). If the sound change is intended, regenerate with "
                  "DISTORTION_GOLDEN_GENERATE=1 and say why in the PR.");
     }
 }

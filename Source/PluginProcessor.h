@@ -81,6 +81,10 @@ namespace DSPConstants
     constexpr float PRE_COMP_ATTACK_TIME_S = 0.001f;         // 1ms attack (catches transients)
     constexpr float PRE_COMP_RELEASE_TIME_S = 0.050f;        // 50ms release (preserves punch)
     constexpr float PRE_COMP_THRESHOLD_DB = -12.0f;          // -12dB threshold
+    // Tone filter: at or above this the output takes the unfiltered signal ("open");
+    // while the cutoff glides its coefficients are rewritten every TONE_SUBBLOCK samples.
+    constexpr float  TONE_OPEN_HZ  = 19500.0f;
+    constexpr size_t TONE_SUBBLOCK = 32;
     // EXTREME: drive +9 dB (x2.818), clip types and profiles alike. Was +12 dB (x4)
     // until a listening pass found it too hot.
     constexpr float EXTREME_DRIVE_DB = 9.0f;
@@ -471,13 +475,16 @@ private:
     SubGuardSplitter subGuardSplitter;
 
     // Post-distortion tone filter (oversampled rate)
-    juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
-        juce::dsp::IIR::Coefficients<float>> toneFilter;
+    using ToneFilter = juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
+        juce::dsp::IIR::Coefficients<float>>;
+    ToneFilter toneFilter;
+    // Runs filter over block with this block's glide and open/filtered crossfade
+    // (pb_tone*), rewriting its coefficients every TONE_SUBBLOCK samples while gliding.
+    void runToneFilter(ToneFilter& filter, float& lastHz, juce::dsp::AudioBlock<float> block);
 
     // Phase-matching mirror of toneFilter applied to the Sub Guard low branch
     // before recombine, so both bands share the same magnitude/phase response.
-    juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
-        juce::dsp::IIR::Coefficients<float>> toneFilterLow;
+    ToneFilter toneFilterLow;
 
     // Clean Boost pre-emphasis (high-shelf boost) before distortion and the
     // complementary de-emphasis (high-shelf cut) after. Coefficients mutate
@@ -717,7 +724,21 @@ private:
 
     // Cached filter parameters to avoid unnecessary coefficient updates
     float lastHighPassFreq = -1.0f;
-    float lastToneFreq = -1.0f;
+    float lastToneFreq = -1.0f;      // cutoff last written into toneFilter (Hz); < 0 reseeds
+    float lastToneLowFreq = -1.0f;   // the same for toneFilterLow
+    // The tone filter glides: log2 of its cutoff ramps across each block (coefficients
+    // rewritten every TONE_SUBBLOCK samples), and toneWet (0 open / dry, 1 filtered)
+    // crossfades across the block in which Tone crosses the open point, so an LFO or a
+    // knob move never steps the cutoff or switches the filter. The filter always runs,
+    // into toneScratch while open, so it never resumes from stale memory.
+    float toneLog = 14.2877f;   // log2 of the cutoff where the last block ended
+    float toneWet = 0.0f;
+    // This block's glide (log2 Hz from pb_toneLogStart by pb_toneLogStep per sample), its
+    // target, the oversampled rate and the crossfade, shared by toneFilter and its mirror.
+    float pb_toneLogStart = 14.2877f, pb_toneLogStep = 0.0f, pb_toneTargetHz = 20000.0f;
+    double pb_toneSampleRate = 44100.0;
+    float pb_toneWetStart = 0.0f, pb_toneWetEnd = 0.0f;
+    juce::AudioBuffer<float> toneScratch;
     double lastSampleRate = 0.0;  // Track sample rate changes
     double lastOversampledSampleRate = 0.0;  // Track oversampled rate for distortion filters
 
