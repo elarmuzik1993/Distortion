@@ -24,8 +24,7 @@
    Mutate; should a preset reset history?); listen to `build-rel/saturn_compare/audio/`.
 4. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
    on `main` keeping its STATE.md, verify, PR; commit CI `bench-instructions` as the baseline JSON).
-5. Owner: `Backend` health run (2026-12-07 07:17 UTC), delete `setup-test` rows; Release host pass
-   (upgrades, Logic AU, ASIO); website: GPL source, checksums, the guide.
+5. Owner: `Backend` health run (2026-12-07), delete `setup-test` rows; Release host pass; website.
 
 ## Decisions
 - Sound (owner, 2026-12-05): normal mode polished, saturation building gently as Distortion
