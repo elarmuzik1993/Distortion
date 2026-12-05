@@ -10919,4 +10919,71 @@ void DriveTaperTests::runTest()
     }
 }
 
+void GentleCurveTests::runTest()
+{
+    const DriveTaper::Voicing legacy;
+    auto gentle = [](float bitSteps, float diodeDepth) { return DriveTaper::Voicing { true, bitSteps, diodeDepth }; };
+
+    beginTest("Tube is symmetric at zero when gentle");
+    {
+        // Today's halves differ in slope at zero (1.6 x 0.85 against 1.2 x 0.9): a fixed
+        // 4.9% of 2nd harmonic at any level.
+        auto ratio = [](const DriveTaper::Voicing& v)
+        {
+            PluginProcessor p;
+            const float a = 1.0e-3f;
+            return p.applyStudioDistortion(a, 1.0f, 1.0f, 1, 1.0f, 0, v)
+                 / -p.applyStudioDistortion(-a, 1.0f, 1.0f, 1, 1.0f, 0, v);
+        };
+        expectWithinAbsoluteError(ratio(gentle(32.0f, 0.3f)), 1.0f, 0.02f);
+        expect(ratio(legacy) > 1.2f, "today's ratio " + juce::String(ratio(legacy), 3));
+    }
+
+    beginTest("Diode dead zone is continuous when gentle");
+    {
+        auto biggestStep = [](const DriveTaper::Voicing& v)
+        {
+            PluginProcessor p;
+            float worst = 0.0f;
+            float prev = p.applyStudioDistortion(0.0f, 1.0f, 1.0f, 5, 1.0f, 0, v);
+            for (int i = 1; i <= 10000; ++i)
+            {
+                const float y = p.applyStudioDistortion(static_cast<float>(i) * 1.0e-5f, 1.0f, 1.0f, 5, 1.0f, 0, v);
+                worst = std::max(worst, std::abs(y - prev));
+                prev = y;
+            }
+            return worst;
+        };
+        const float g = biggestStep(gentle(32.0f, 0.3f));
+        const float t = biggestStep(legacy);
+        expect(g < 1.0e-3f, "gentle step " + juce::String(g, 5));
+        expect(t > 5.0e-3f, "today's step " + juce::String(t, 5));
+    }
+
+    beginTest("Diode depth 0 is linear near zero");
+    {
+        PluginProcessor p;
+        const auto v = gentle(32.0f, 0.0f);
+        const float small = p.applyStudioDistortion(1.0e-3f, 1.0f, 1.0f, 5, 1.0f, 0, v) / 1.0e-3f;
+        const float big   = p.applyStudioDistortion(1.0e-2f, 1.0f, 1.0f, 5, 1.0f, 0, v) / 1.0e-2f;
+        expectWithinAbsoluteError(big / small, 1.0f, 0.01f);
+    }
+
+    beginTest("Bit Crusher depth follows the voicing");
+    {
+        auto distinct = [](const DriveTaper::Voicing& v)
+        {
+            PluginProcessor p;
+            std::set<float> outputs;
+            for (int i = 0; i <= 2000; ++i)
+                outputs.insert(p.applyStudioDistortion(-0.1f + static_cast<float>(i) * 1.0e-4f, 1.0f, 1.0f, 2, 1.0f, 0, v));
+            return static_cast<int>(outputs.size());
+        };
+        const int fine = distinct(gentle(4096.0f, 0.3f));
+        const int coarse = distinct(legacy);
+        expect(fine > 500, "4096 steps gave " + juce::String(fine) + " levels");
+        expect(coarse <= 12, "32 steps gave " + juce::String(coarse) + " levels");
+    }
+}
+
 #endif // JUCE_DEBUG

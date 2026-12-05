@@ -323,7 +323,8 @@ void PluginProcessor::initDiagnosticsForTesting (const juce::File& dir, diag::IT
 // Studio Distortion DSP Helper Methods
 //==============================================================================
 
-float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, int clipType, float harmonicScale, int channel)
+float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, int clipType, float harmonicScale, int channel,
+                                             const DriveTaper::Voicing& voicing)
 {
     x = x * gain;
     float y = 0.0f;
@@ -343,7 +344,9 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
             y = -threshold + FastMath::atan((y + threshold) * 2.0f) * 0.2f;
 
         // Add input-dependent analog noise (silent on silence, warm with signal)
-        float noiseAmount = std::min(std::abs(x) * 0.01f, 0.002f);
+        // Scaled with a drive below unity too, so the makeup after the clip
+        // (DriveTaper::makeup) does not lift the noise along with the signal.
+        float noiseAmount = std::min(std::abs(x) * 0.01f, 0.002f) * std::min(drive, 1.0f);
         y += distortionRandom.nextFloat() * noiseAmount - (noiseAmount * 0.5f);
 
         // Final saturation
@@ -379,8 +382,13 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
         }
         else
         {
-            // Negative: softer clipping with odd harmonics
-            y = FastMath::tanh(y * 1.2f) * 0.9f;
+            // Negative: softer clipping with odd harmonics. Gentle: the same slope at zero
+            // as the positive half (1.6 x threshold), so the asymmetry, and the 2nd
+            // harmonic, grows with level instead of a fixed 4.9% at any level.
+            if (voicing.gentle)
+                y = FastMath::tanh(y * 1.6f * posClipThreshold / 0.9f) * 0.9f;
+            else
+                y = FastMath::tanh(y * 1.2f) * 0.9f;
             y += (0.08f * harmonicScale) * y * y * y;  // 3rd harmonic (sub-linear scaled)
         }
 
@@ -391,7 +399,8 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
     case 2:  // BIT CRUSHER - Digital destruction with sample rate reduction
     {
         // Extreme bit reduction for digital grit
-        constexpr float maxValue = 32.0f;  // 2^5 = 32 (6-bit depth, avoiding runtime pow)
+        // 32 steps (6-bit depth) today; in normal mode the knob sets it (DriveTaper::bitCrushSteps).
+        const float maxValue = voicing.bitSteps;
 
         y = x * drive * 1.6f;
 
@@ -482,8 +491,16 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
         }
 
         // Add crossover distortion character
-        if (std::abs(y) < 0.05f)
-            y *= 0.7f;  // Dead zone near zero crossing
+        if (voicing.gentle)
+        {
+            // Continuous dead zone, its depth following the knob: quiet signals no longer
+            // distort most.
+            const float d  = voicing.diodeDepth;
+            const float dz = DSPConstants::DIODE_DEAD_ZONE;
+            y = std::abs(y) < dz ? y * (1.0f - d) : y - std::copysign(dz, y) * d;
+        }
+        else if (std::abs(y) < 0.05f)
+            y *= 0.7f;  // Dead zone near zero crossing (today's, a step at |y| = 0.05)
 
         // Final saturation
         y = FastMath::tanh(y * 2.2f) * 0.9f;

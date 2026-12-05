@@ -13,6 +13,7 @@
 #include <JuceHeader.h>
 #include <juce_dsp/juce_dsp.h>
 #include "ShapeFilter.h"
+#include "DriveTaper.h"
 #include "GraphicEqCurve.h"
 #include "SubGuardSplitter.h"
 #include "LinearRamp.h"
@@ -204,6 +205,8 @@ class PluginProcessor : public juce::AudioProcessor,
     friend class NamProfileTests;
     friend class ProfileLibraryTests;
     friend class ShapeProcessorTests;
+    friend class GentleCurveTests;
+    friend class GentleDriveTests;
 #endif
 
 public:
@@ -820,7 +823,10 @@ private:
     GraphicEqCurve::Bands eqDrawing() const noexcept;
 
     // Helper methods for studio distortion DSP
-    float applyStudioDistortion(float x, float gain, float drive, int clipType, float harmonicScale, int channel = 0);
+    // voicing: the curve settings that follow the knob in normal mode (DriveTaper.h); the
+    // default is today's curves, which EXTREME keeps.
+    float applyStudioDistortion(float x, float gain, float drive, int clipType, float harmonicScale, int channel = 0,
+                                const DriveTaper::Voicing& voicing = {});
     void updateSampleRateDependentCoefficients(double sampleRate);
     float generateLFOWaveform(float phase, int waveformType);  // Generate LFO waveforms
     void resetDSPState();  // Thread-safe DSP state reset (called from audio thread)

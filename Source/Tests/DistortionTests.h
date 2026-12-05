@@ -1471,6 +1471,14 @@ public:
     void runTest() override;
 };
 
+/** applyStudioDistortion's gentle voicing: Tube, Diode and Bit Crusher curves that follow the knob. */
+class GentleCurveTests : public juce::UnitTest
+{
+public:
+    GentleCurveTests() : UnitTest("Gentle Curves", TestCategories::DSP) {}
+    void runTest() override;
+};
+
 // DistortionMeasure's analysis (Source/Tools/Measure.h): the bin split on known signals.
 class MeasureAnalysisTests : public juce::UnitTest
 {
@@ -1560,6 +1568,7 @@ inline void registerAllTests()
     static AutoGainLevelTests autoGainLevelTests;
     static ClipPolarityTests clipPolarityTests;
     static DriveTaperTests driveTaperTests;
+    static GentleCurveTests gentleCurveTests;
 }
 
 #endif // JUCE_DEBUG
