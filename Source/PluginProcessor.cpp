@@ -2313,8 +2313,23 @@ void PluginProcessor::migrateState(const juce::XmlElement& xmlState)
                 param->setValueNotifyingHost(param->convertTo0to1(drawn[(size_t) i]));
     }
 
+    // --- v4 -> v5 -------------------------------------------------------------
+    // Distortion Amount went from 1x..4x drive to a per-clip dB taper with a fade-in
+    // (DriveTaper.h). Move the knob to where it gives the old drive, so a session
+    // sounds as loud and as driven as it did. EXTREME kept the old mapping, and a NAM
+    // profile has its own curve: both keep their value.
+    if (loadedVersion < 5
+        && xmlState.getStringAttribute(profilePathAttribute).isEmpty()
+        && extremeEnabledParam->load() <= 0.5f)
+        if (auto* param = parameters.getParameter("distortionAmount"))
+        {
+            const int clip = static_cast<int>(clipTypeParam->load());
+            const float migrated = DriveTaper::migrateAmount(distortionAmountParam->load(), clip);
+            param->setValueNotifyingHost(param->convertTo0to1(migrated));
+        }
+
     // --- future migrations go here -------------------------------------------
-    // if (loadedVersion < 5) { ... }
+    // if (loadedVersion < 6) { ... }
 
     // Upgrade the live tree to the current version so the next save is written
     // in the latest format regardless of where this state originated.

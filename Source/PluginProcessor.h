@@ -281,7 +281,9 @@ public:
     // step in migrateState(). State saved before this stamp existed carries no
     // attribute and is treated as version 0 (the bare/legacy format).
     static constexpr const char* stateVersionAttribute = "stateVersion";
-    static constexpr int currentStateVersion = 4;
+    // 5: Distortion Amount on the per-clip taper (DriveTaper.h); older knob positions are
+    //    moved to the one that gives their old drive.
+    static constexpr int currentStateVersion = 5;
 
     // Reads the schema version from a freshly-restored state element and applies
     // any migrations needed to bring the live parameter tree up to

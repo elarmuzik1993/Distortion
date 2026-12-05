@@ -11176,6 +11176,88 @@ void GentleDriveTests::runTest()
         expect(finite);
         expect(step < 0.25f, "biggest step " + juce::String(step, 4));
     }
+
+    // A session as `version` wrote it, from a processor with these settings.
+    auto savedState = [](int clip, float amount, bool extreme, int version, const juce::String& profilePath = {})
+    {
+        PluginProcessor src;
+        setParameter(src.parameters, "clipType", static_cast<float>(clip));
+        setParameter(src.parameters, "distortionAmount", amount);
+        setParameter(src.parameters, "extremeEnabled", extreme ? 1.0f : 0.0f);
+        juce::MemoryBlock saved;
+        src.getStateInformation(saved);
+        std::unique_ptr<juce::XmlElement> xml(juce::AudioProcessor::getXmlFromBinary(saved.getData(), (int) saved.getSize()));
+        juce::MemoryBlock out;
+        if (xml == nullptr)
+            return out;
+        xml->setAttribute(PluginProcessor::stateVersionAttribute, version);
+        if (profilePath.isNotEmpty())
+            xml->setAttribute(PluginProcessor::profilePathAttribute, profilePath);
+        juce::AudioProcessor::copyXmlToBinary(*xml, out);
+        return out;
+    };
+    auto restoredAmount = [](const juce::MemoryBlock& state)
+    {
+        PluginProcessor dst;
+        dst.setStateInformation(state.getData(), (int) state.getSize());
+        auto* p = dst.parameters.getParameter("distortionAmount");
+        return p->convertFrom0to1(p->getValue());
+    };
+
+    beginTest("A version-4 session keeps its drive");
+    for (int c = 0; c < 7; ++c)
+        expectWithinAbsoluteError(restoredAmount(savedState(c, 50.0f, false, 4)),
+                                  DriveTaper::migrateAmount(50.0f, c), 0.05f, names[c]);
+
+    beginTest("A version-4 EXTREME session keeps its amount");
+    expectWithinAbsoluteError(restoredAmount(savedState(6, 90.0f, true, 4)), 90.0f, 0.05f);
+
+    beginTest("A version-4 session with a NAM profile keeps its amount");
+    expectWithinAbsoluteError(restoredAmount(savedState(1, 40.0f, false, 4, "C:/x.nam")), 40.0f, 0.05f);
+
+    beginTest("A version-4 Bit Crusher session at 2% lands at 10%");
+    expectWithinAbsoluteError(restoredAmount(savedState(2, 2.0f, false, 4)), 10.0f, 0.05f);
+
+    beginTest("A version-5 session is not migrated twice");
+    {
+        PluginProcessor first;
+        const auto old = savedState(3, 50.0f, false, 4);
+        first.setStateInformation(old.getData(), (int) old.getSize());
+        juce::MemoryBlock again;
+        first.getStateInformation(again);
+        expectWithinAbsoluteError(restoredAmount(again), DriveTaper::migrateAmount(50.0f, 3), 0.05f);
+    }
+
+    beginTest("Factory presets keep their drive");
+    {
+        // Each preset's amount before the taper (FactoryPresets.h until state version 5).
+        const std::map<juce::String, float> before = {
+            { "Warm Tube", 30.0f }, { "Hard Clip", 70.0f }, { "Soft Saturation", 20.0f },
+            { "808 Safe", 60.0f }, { "Parallel Grit", 85.0f }, { "Vocal Warmth", 25.0f },
+            { "Bass Driver", 45.0f }, { "Lo-Fi Crush", 55.0f }, { "Transformer Glue", 35.0f },
+            { "Drum Smash", 75.0f }, { "Vintage Tape", 30.0f }, { "Diode Bite", 55.0f },
+            { "Tremolo Drive", 40.0f }, { "Screamer", 25.0f } };
+        int checked = 0;
+        for (const auto& preset : FactoryPresets::all())
+        {
+            float amount = -1.0f, clip = 0.0f, extreme = 0.0f;
+            for (const auto& v : preset.overrides)
+            {
+                const juce::String id(v.id);
+                if (id == "distortionAmount") amount = v.value;
+                if (id == "clipType") clip = v.value;
+                if (id == "extremeEnabled") extreme = v.value;
+            }
+            const auto it = before.find(preset.name);
+            if (extreme > 0.5f || it == before.end())
+                continue;
+            ++checked;
+            const float newDb = juce::Decibels::gainToDecibels(DriveTaper::drive(amount, static_cast<int>(clip)));
+            const float oldDb = juce::Decibels::gainToDecibels(DriveTaper::legacyDrive(it->second));
+            expectWithinAbsoluteError(newDb, oldDb, 0.01f, preset.name);
+        }
+        expectEquals(checked, static_cast<int>(before.size()));
+    }
 }
 
 #endif // JUCE_DEBUG
