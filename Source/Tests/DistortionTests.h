@@ -1446,6 +1446,31 @@ public:
     void runTest() override;
 };
 
+// Auto-gain holds the input's level: its reference is taken before the transient tamer.
+class AutoGainLevelTests : public juce::UnitTest
+{
+public:
+    AutoGainLevelTests() : UnitTest("Auto-Gain Level", TestCategories::DSP) {}
+    void runTest() override;
+};
+
+// Every clip type's wet path keeps the input's polarity, so the dry paths it is summed
+// with (global Mix, Distortion Mix, Sub Guard's clean low band) add to it, not cancel it.
+class ClipPolarityTests : public juce::UnitTest
+{
+public:
+    ClipPolarityTests() : UnitTest("Clip Polarity", TestCategories::DSP) {}
+    void runTest() override;
+};
+
+// DistortionMeasure's analysis (Source/Tools/Measure.h): the bin split on known signals.
+class MeasureAnalysisTests : public juce::UnitTest
+{
+public:
+    MeasureAnalysisTests() : UnitTest("Measure Analysis", TestCategories::DSP) {}
+    void runTest() override;
+};
+
 // Randomize: the roll (locks, ranges, engines), EQ shapes, Mutate and the history.
 class RandomizeTests : public juce::UnitTest
 {
@@ -1523,6 +1548,9 @@ inline void registerAllTests()
     static ProfileCardAnimationTests profileCardAnimationTests;
     static XYPadFeedbackTests xyPadFeedbackTests;
     static RandomizeTests randomizeTests;
+    static MeasureAnalysisTests measureAnalysisTests;
+    static AutoGainLevelTests autoGainLevelTests;
+    static ClipPolarityTests clipPolarityTests;
 }
 
 #endif // JUCE_DEBUG

@@ -507,6 +507,13 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
 
         // Brutal final limiting
         y = juce::jlimit(-0.9f, 0.9f, y);
+
+        // The wrap above is offset by 2, not by the foldback, so inside the fold range
+        // the curve comes out inverted (a small y maps to -y). Flip it back: on its own
+        // the sign is inaudible, but the dry paths summed with the wet one (global Mix,
+        // Distortion Mix, Sub Guard's clean low band) cancelled it: -16 dB at Mix 50%,
+        // up to -69 dB at the Sub Guard crossover (ClipPolarityTests).
+        y = -y;
         break;
     }
     default:  // Fallback: simple tanh
@@ -1849,7 +1856,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // NOTE: Pre-highpass filter is now applied BEFORE upsampling (see above)
 
-    // Sub Guard split, then the drive input's chain (tamer, auto-gain reference, Clean
+    // Sub Guard split, then the drive input's chain (auto-gain reference, tamer, Clean
     // Boost, drive): full range with Sub Guard off, the high band with it on.
     if (!applySubGuardSplit())
     {
@@ -3438,16 +3445,19 @@ bool PluginProcessor::applySubGuardSplit()
         }
     }
 
-    // The drive input's own chain: tamer, auto-gain reference, Clean Boost emphasis,
+    // The drive input's own chain: auto-gain reference, tamer, Clean Boost emphasis,
     // drive, de-emphasis. With Sub Guard on it is the high band, so none of it touches the
     // clean low band, which leaves at its input level.
-    applyPreCompression(pb_oversampledBlock);
 
     // ========== AUTO-GAIN: Measure the drive input's RMS ==========
-    // The same signal the output RMS is measured on in applyAutoGainAndISP (before the
+    // The same band the output RMS is measured on in applyAutoGainAndISP (before the
     // low band is added back): full range with Sub Guard off, the high band with it on,
     // blended by g between. Keeping both envelopes on the same band stops auto-gain from
     // over-boosting the distorted highs — the cause of harshness with Sub Guard engaged.
+    // Measured before the tamer, so auto-gain matches the level that came in. Measured
+    // after it, auto-gain matched the tamed level, and an input over the tamer's -12 dB
+    // threshold came out 3-5 dB quieter as soon as the drive engaged
+    // (docs/MEASUREMENTS.md, "Auto-gain on").
     if (pb_autoGainEnabled)
     {
         float inputSumSquares = 0.0f;
@@ -3465,6 +3475,8 @@ bool PluginProcessor::applySubGuardSplit()
         else
             autoGainInputEnvelope = autoGainReleaseCoeff * autoGainInputEnvelope + (1.0f - autoGainReleaseCoeff) * inputRms;
     }
+
+    applyPreCompression(pb_oversampledBlock);   // the transient tamer
 
     // Clean Boost pre-emphasis: lift + high-shelf into the distortion (reduces IMD).
     applyCleanBoostEmphasis(pb_oversampledBlock);

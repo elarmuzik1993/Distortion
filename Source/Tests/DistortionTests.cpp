@@ -11,6 +11,7 @@
 #include "../RTAllocationGuard.h"
 #include "../ShapeFilter.h"
 #include "../GraphicEqCurve.h"
+#include "../Tools/Measure.h"
 #include <atomic>
 #include <set>
 #include <iostream>
@@ -10608,6 +10609,241 @@ void RandomizeTests::runTest()
         still.goBack(snap(0.5f));
         still.record(snap(0.4f), snap(0.4f));
         expect(still.size() == 2 && still.position() == 0 && still.canGoForward(), "and keeps what's ahead");
+    }
+}
+
+//==============================================================================
+void MeasureAnalysisTests::runTest()
+{
+    constexpr int N = 8192;
+    constexpr double sr = 44100.0;
+    const double twoPi = juce::MathConstants<double>::twoPi;
+
+    // A sum of exact-bin sines: { bin, amplitude }.
+    auto make = [&](std::initializer_list<std::pair<int, double>> parts)
+    {
+        std::vector<float> x(N, 0.0f);
+        for (int n = 0; n < N; ++n)
+        {
+            double v = 0.0;
+            for (auto& [b, a] : parts)
+                v += a * std::sin(twoPi * static_cast<double>((static_cast<long long>(b) * n) % N) / N);
+            x[static_cast<size_t>(n)] = static_cast<float>(v);
+        }
+        return x;
+    };
+
+    beginTest("coherentBin picks an odd bin next to the request");
+    {
+        for (double f : { 20.0, 1000.0, 7500.0, 15000.0, 22000.0 })
+        {
+            const int b = measure::coherentBin(f, sr, N);
+            expect(b % 2 == 1, "odd bin for " + juce::String(f));
+            expect(std::abs(measure::binFrequency(b, sr, N) - f) <= 1.5 * sr / N,
+                   "within one bin of " + juce::String(f));
+        }
+    }
+
+    beginTest("Within the folded orders, an odd bin's aliases never land on its harmonics");
+    {
+        for (int b : { 33, 187, 1487, 2787, 4095 })
+        {
+            std::set<int> harm;
+            for (long long k = 1; k * b < N / 2; ++k)
+                harm.insert(static_cast<int>(k * b));
+            const long long maxOrder = 16LL * N / b;   // analyseTone's default
+            bool clash = false;
+            for (long long k = 2; k <= maxOrder; ++k)
+                if (k * b >= N / 2 && harm.count(measure::foldedBin(k, b, N)) > 0)
+                    clash = true;
+            expect(! clash, "bin " + juce::String(b));
+        }
+    }
+
+    beginTest("A clean full-scale sine reads 0 dB with nothing else");
+    {
+        const int b = measure::coherentBin(1000.0, sr, N);
+        const auto x = make({ { b, 1.0 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.fundamentalDb, 0.0, 0.01);
+        expectWithinAbsoluteError(r.rmsDbfs, 0.0, 0.01);
+        expectWithinAbsoluteError(r.peakDbfs, 0.0, 0.01);
+        expect(r.thdDb < -100.0, "THD " + juce::String(r.thdDb));
+        expect(r.inharmonicDbc < -100.0, "inharmonic " + juce::String(r.inharmonicDbc));
+    }
+
+    beginTest("Harmonics count as THD, not aliasing");
+    {
+        const int b = measure::coherentBin(1000.0, sr, N);
+        const auto x = make({ { b, 0.5 }, { 3 * b, 0.05 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.thdPercent, 10.0, 0.01);
+        expectWithinAbsoluteError(r.thdDb, -20.0, 0.01);
+        expectWithinAbsoluteError(r.fundamentalDb, -6.0206, 0.01);
+        expect(r.aliasDbc < -100.0, "alias " + juce::String(r.aliasDbc));
+    }
+
+    beginTest("A folded harmonic counts as aliasing, at its folded frequency");
+    {
+        const int b = measure::coherentBin(15000.0, sr, N);
+        const int folded = measure::foldedBin(2, b, N);   // 30 kHz mirrored to ~14.1 kHz
+        expect(2 * b > N / 2, "the 2nd harmonic is above Nyquist");
+        const auto x = make({ { b, 0.5 }, { folded, 0.005 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.worstAliasDbc, -40.0, 0.01);
+        expectWithinAbsoluteError(r.aliasDbc, -40.0, 0.01);
+        expectWithinAbsoluteError(r.worstAliasHz, measure::binFrequency(folded, sr, N), 0.01);
+        expect(r.thdDb < -100.0, "no true harmonic below Nyquist at 15 kHz");
+        expect(r.noiseDbc < -100.0, "noise " + juce::String(r.noiseDbc));
+        expectWithinAbsoluteError(r.worstAudibleAliasDbc, -40.0, 0.01, "below the 15 kHz limit");
+
+        const auto high = measure::analyseTone(x.data(), N, b, sr, 16.0, 10000.0);
+        expectWithinAbsoluteError(high.worstAliasDbc, -40.0, 0.01);
+        expect(high.audibleAliasDbc < -100.0, "above a 10 kHz limit it is not audible");
+    }
+
+    beginTest("An unrelated tone counts as noise, not aliasing");
+    {
+        const int b = measure::coherentBin(1000.0, sr, N);
+        const int other = 1234;   // not a harmonic; as a fold it would be order 3682, past the 708 analysed
+        const auto x = make({ { b, 0.5 }, { other, 0.05 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.noiseDbc, -20.0, 0.01);
+        expectWithinAbsoluteError(r.inharmonicDbc, -20.0, 0.01);
+        expect(r.aliasDbc < -100.0, "alias " + juce::String(r.aliasDbc));
+    }
+}
+
+//==============================================================================
+void AutoGainLevelTests::runTest()
+{
+    // Output RMS of a steady 1 kHz sine at the given peak level, auto-gain on, both mixes
+    // full, after a 1 s warm-up. Returned in dB relative to the input's RMS.
+    auto levelChange = [](float drive, int clipType, double inputDbfs)
+    {
+        constexpr double sr = 44100.0;
+        constexpr int block = 512;
+        PluginProcessor p;
+        p.seedNoiseForTesting(1);
+        p.setRateAndBufferSizeDetails(sr, block);
+        p.prepareToPlay(sr, block);
+        setParameter(p.parameters, "autoGainEnabled", 1.0f);
+        setParameter(p.parameters, "globalMix", 100.0f);
+        setParameter(p.parameters, "distMix", 100.0f);
+        setParameter(p.parameters, "clipType", static_cast<float>(clipType));
+        setParameter(p.parameters, "distortionAmount", drive);
+        p.prepareToPlay(sr, block);
+
+        const double amp = std::pow(10.0, inputDbfs / 20.0);
+        const double w = juce::MathConstants<double>::twoPi * 1000.0 / sr;
+        const int warm = static_cast<int>(sr), measured = static_cast<int>(sr / 2);
+        juce::AudioBuffer<float> buf(2, block);
+        juce::MidiBuffer midi;
+        double sumSq = 0.0;
+        for (int start = 0; start < warm + measured; start += block)
+        {
+            for (int n = 0; n < block; ++n)
+            {
+                const float s = static_cast<float>(amp * std::sin(w * (start + n)));
+                buf.setSample(0, n, s);
+                buf.setSample(1, n, s);
+            }
+            p.processBlock(buf, midi);
+            for (int n = 0; n < block; ++n)
+                if (start + n >= warm && start + n < warm + measured)
+                    sumSq += static_cast<double>(buf.getSample(0, n)) * buf.getSample(0, n);
+        }
+        const double rms = std::sqrt(sumSq / measured);
+        return 20.0 * std::log10(rms / (amp / std::sqrt(2.0)));
+    };
+
+    beginTest("A hot input keeps its level when the drive engages (reference before the tamer)");
+    {
+        // -6 dBFS is 6 dB over the tamer's threshold. With the reference after the tamer
+        // this came out 3.2 dB quieter at 0.5% drive and stayed there.
+        const double bypass = levelChange(0.4f, 1, -6.0);
+        expectWithinAbsoluteError(bypass, 0.0, 0.05, "true bypass is unity");
+        for (float drive : { 0.6f, 10.0f, 50.0f, 100.0f })
+            for (int clip : { 0, 1, 3 })
+            {
+                const double d = levelChange(drive, clip, -6.0);
+                expectWithinAbsoluteError(d, 0.0, 0.5, "clip " + juce::String(clip) + " drive "
+                                          + juce::String(drive) + ": " + juce::String(d, 2) + " dB");
+            }
+    }
+
+    beginTest("A quiet input, under the tamer's threshold, keeps its level too");
+    {
+        for (float drive : { 0.6f, 50.0f })
+        {
+            const double d = levelChange(drive, 1, -24.0);
+            expectWithinAbsoluteError(d, 0.0, 0.5, "drive " + juce::String(drive) + ": "
+                                      + juce::String(d, 2) + " dB");
+        }
+    }
+}
+
+//==============================================================================
+void ClipPolarityTests::runTest()
+{
+    // Level of the fundamental of a steady ~100 Hz sine at -12 dBFS, drive 20, relative
+    // to the input's, after a 0.5 s warm-up. A wet path in the wrong polarity cancels
+    // the dry signal it is summed with: the Decimator's fundamental fell 16 dB at global
+    // Mix 50% and up to 69 dB with Sub Guard at the tone's frequency.
+    auto fundamentalGain = [](int clipType, float globalMix, float subGuardHz)
+    {
+        constexpr double sr = 44100.0;
+        constexpr int block = 512, N = 16384;
+        PluginProcessor p;
+        p.seedNoiseForTesting(1);
+        p.setRateAndBufferSizeDetails(sr, block);
+        p.prepareToPlay(sr, block);
+        setParameter(p.parameters, "globalMix", globalMix);
+        setParameter(p.parameters, "distMix", 100.0f);
+        setParameter(p.parameters, "subGuardFreq", subGuardHz);
+        setParameter(p.parameters, "clipType", static_cast<float>(clipType));
+        setParameter(p.parameters, "distortionAmount", 20.0f);
+        p.prepareToPlay(sr, block);
+
+        const int bin = measure::coherentBin(100.0, sr, N);
+        const double amp = std::pow(10.0, -12.0 / 20.0);
+        const int warm = static_cast<int>(sr / 2);
+        std::vector<float> capture(static_cast<size_t>(N));
+        juce::AudioBuffer<float> buf(2, block);
+        juce::MidiBuffer midi;
+        for (int start = 0; start < warm + N; start += block)
+        {
+            for (int n = 0; n < block; ++n)
+            {
+                const long long idx = start + n;
+                const float s = static_cast<float>(amp * std::sin(juce::MathConstants<double>::twoPi
+                                                   * static_cast<double>((bin * idx) % N) / N));
+                buf.setSample(0, n, s);
+                buf.setSample(1, n, s);
+            }
+            p.processBlock(buf, midi);
+            for (int n = 0; n < block; ++n)
+            {
+                const int c = start + n - warm;
+                if (c >= 0 && c < N)
+                    capture[static_cast<size_t>(c)] = buf.getSample(0, n);
+            }
+        }
+        return measure::analyseTone(capture.data(), N, bin, sr).fundamentalDb + 12.0;
+    };
+
+    beginTest("Global Mix 50% keeps every clip type's fundamental");
+    for (int clip = 0; clip < 7; ++clip)
+    {
+        const double g = fundamentalGain(clip, 50.0f, 0.0f);
+        expect(g > -3.0, "clip " + juce::String(clip) + ": " + juce::String(g, 1) + " dB");
+    }
+
+    beginTest("Sub Guard at the tone's frequency keeps every clip type's fundamental");
+    for (int clip = 0; clip < 7; ++clip)
+    {
+        const double g = fundamentalGain(clip, 100.0f, 100.0f);
+        expect(g > -3.0, "clip " + juce::String(clip) + ": " + juce::String(g, 1) + " dB");
     }
 }
 
