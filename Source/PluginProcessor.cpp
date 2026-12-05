@@ -4548,7 +4548,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "distortionAmount", 1 },
-        "Distortion Amount",
+        "Drive",
         juce::NormalisableRange<float>(0.0f, 100.0f),
         20.0f));  // Default 20 = audible out of the box; 0 is a true bypass (see
                   // applyDistortionStage), so a fresh instance previously did nothing.
@@ -4648,13 +4648,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
         juce::ParameterID{ "lfoDestination", 1 },
         "LFO Destination",
         juce::StringArray{
-            "Distortion",   // 0 (default for backward compatibility)
+            "Drive",        // 0 (default for backward compatibility)
             "Tone Filter",  // 1
             "Shape",        // 2
-            "Dist Mix",     // 3
+            "Blend",        // 3
             "Output Gain"   // 4
         },
-        0));  // Default to Distortion
+        0));  // Default to Drive
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{ "lfoBpmSync", 1 },
@@ -4675,7 +4675,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
     // Waveshaper parameter (mix knob 0-100%)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "waveshaperMix", 1 },
-        "Waveshaper Mix",
+        "Harmonics",
         juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f),
         0.0f));  // Default 0 = no waveshaping
 
@@ -4704,7 +4704,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "distMix", 1 },
-        "Distortion Mix",
+        "Blend",
         juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f),
         100.0f));  // Default 100 = 100% wet
 

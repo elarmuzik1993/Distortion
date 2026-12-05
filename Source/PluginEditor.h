@@ -2588,7 +2588,7 @@ public:
         g.setFont(juce::Font(11.0f * uiScale, juce::Font::bold));
 
         auto textBounds = boxBounds.reduced(3, 0);
-        // Squeeze the wide entries ("Distortion", "High Pass", "Compress") rather
+        // Squeeze the wide entries ("Out Gain", "High Pass", "Compress") rather
         // than ellipsing them - drawText would clip them to "Dist...", "Compr...".
         g.drawFittedText(displayText, textBounds, juce::Justification::centred, 1, 0.6f);
     }

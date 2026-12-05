@@ -108,9 +108,9 @@ PluginEditor::PluginEditor(PluginProcessor& p)
 
     setupSlider(inputGainSlider, inputGainLabel, "Input Gain",
         inputGainAttachment, "inputGain");
-    setupSlider(distortionAmountSlider, distortionAmountLabel, "Distortion Amount",
+    setupSlider(distortionAmountSlider, distortionAmountLabel, "Drive",
         distortionAmountAttachment, "distortionAmount");
-    setupSlider(distMixSlider, distMixLabel, "Dist Mix",
+    setupSlider(distMixSlider, distMixLabel, "Blend",
         distMixAttachment, "distMix");
     setupSlider(toneSlider, toneLabel, "Tone",
         toneAttachment, "tone");
@@ -167,10 +167,10 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     // LFO Destination Selector
     addAndMakeVisible(lfoDestinationComboBox);
     lfoDestinationComboBox.setLookAndFeel(&comboBoxLookAndFeel);
-    lfoDestinationComboBox.addItem("Distortion", 1);
+    lfoDestinationComboBox.addItem("Drive", 1);
     lfoDestinationComboBox.addItem("Tone", 2);
     lfoDestinationComboBox.addItem("Shape", 3);
-    lfoDestinationComboBox.addItem("Dist Mix", 4);
+    lfoDestinationComboBox.addItem("Blend", 4);
     lfoDestinationComboBox.addItem("Out Gain", 5);
 
     lfoDestinationAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
@@ -230,7 +230,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     lfoBpmDivisionLabel.setFont(juce::Font(10.0f * fs, juce::Font::bold));
 
     // Setup waveshaper mix knob
-    setupSlider(waveshaperSlider, waveshaperLabel, "Wave Mix",
+    setupSlider(waveshaperSlider, waveshaperLabel, "Harmonics",
         waveshaperAttachment, "waveshaperMix");
 
     // Setup compressor knobs
@@ -547,7 +547,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
                      [this]() { toggleParameterLock("inputGain"); });
         menu.addItem("Output Gain", true, isParameterLocked("outputGain"),
                      [this]() { toggleParameterLock("outputGain"); });
-        menu.addItem("Distortion Amount", true, isParameterLocked("distortionAmount"),
+        menu.addItem("Drive", true, isParameterLocked("distortionAmount"),
                      [this]() { toggleParameterLock("distortionAmount"); });
         if (showingLegacyFilter)   // the knob slot locks whatever it shows
         {
@@ -566,11 +566,11 @@ PluginEditor::PluginEditor(PluginProcessor& p)
                      [this]() { toggleParameterLock("clipType"); });
         menu.addItem("NAM Profile", true, isParameterLocked("namProfile"),
                      [this]() { toggleParameterLock("namProfile"); });
-        menu.addItem("Dist Mix", true, isParameterLocked("distMix"),
+        menu.addItem("Blend", true, isParameterLocked("distMix"),
                      [this]() { toggleParameterLock("distMix"); });
         menu.addItem("Tone", true, isParameterLocked("tone"),
                      [this]() { toggleParameterLock("tone"); });
-        menu.addItem("Waveshaper Mix", true, isParameterLocked("waveshaperMix"),
+        menu.addItem("Harmonics", true, isParameterLocked("waveshaperMix"),
                      [this]() { toggleParameterLock("waveshaperMix"); });
 
         menu.addSeparator();
@@ -1347,7 +1347,7 @@ void PluginEditor::resized()
     legacyFilterLock.setBounds(shapeLock.getBounds());
     currentX += knobSize + controlSpacing;
 
-    // Dist Mix
+    // Blend (distMix)
     distMixSlider.setBounds(currentX, rowY, knobSize, knobSize);
     distMixLabel.setBounds(currentX, rowY + knobSize + lockInset, knobSize, labelHeight);
     distMixLock.setBounds(currentX + knobSize - lockSize - lockInset, rowY + lockInset, lockSize, lockSize);
@@ -1388,7 +1388,7 @@ void PluginEditor::resized()
     toneLabel.setBounds(currentX, rowY + knobSize + lockInset, knobSize, labelHeight);
     currentX += knobSize + controlSpacing;
 
-    // Wave Mix
+    // Harmonics (waveshaperMix)
     waveshaperSlider.setBounds(currentX, rowY, knobSize, knobSize);
     waveshaperLabel.setBounds(currentX, rowY + knobSize + lockInset, knobSize, labelHeight);
     currentX += knobSize + controlSpacing;
@@ -1944,10 +1944,10 @@ void PluginEditor::morphDistortionParameters(float x, float y)
     // Shape: Y controls voicing (bottom = Bark, centre = Flat, top = Scoop)
     setParam("shape", -60.0f + y * 120.0f);
 
-    // Dist Mix: Both axes contribute (50-100%)
+    // Blend (distMix): Both axes contribute (50-100%)
     setParam("distMix", 50.0f + x * 25.0f + y * 25.0f);
 
-    // Waveshaper Mix: X is main driver (0-80%)
+    // Harmonics (waveshaperMix): X is main driver (0-80%)
     setParam("waveshaperMix", x * 60.0f + y * 20.0f);
 
     // Output Gain: Compensate for increased distortion (70-30 inverse)
