@@ -7,8 +7,7 @@
   and Mutate, EQ shapes, 24-32% less CPU (bit-identical), failed profile loads fixed, and the
   bug-report fixes (message fits the server's 16 KB, 400 / 413 dropped, auto report queued at the
   first bad block, auto pruned before user, Report a Bug shows Sending / Sent / Saved).
-- 2026-12-05 (Windows): `verify.sh` passes on `main`, 4698 assertions; the three CI builds pass.
-- Bug-report backend live from `supabase/` since 2026-11-30: reports + Discord alerts, launch pings.
+- `verify.sh` passes 2026-12-05 (Windows, 4698). Report backend (`supabase/`) live since 2026-11-30.
 
 ## Next
 1. Owner, in a host: open Report a Bug; Send stays off until you type; Send shows Sending..., then
