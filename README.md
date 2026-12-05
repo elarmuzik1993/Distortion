@@ -81,10 +81,10 @@ x86_64).
 Tape Saturation, Transformer Saturation, Diode Clipper, Decimator), polyphase IIR
 oversampling at Off/2×/4×, a steep 8th-order Sub Guard crossover split around
 the drive (up to 200 Hz) that keeps your low end out of the distortion, parallel
-Dist Mix, and true bypass below 0.5% drive. The clip-type column also carries
+Blend (parallel distortion), and true bypass below 0.5% drive. The clip-type column also carries
 **EXTREME**, which pushes the drive a further 9 dB (and cracks the glass
 artwork), and **BOOST**, a clean lift and pre-emphasis in front of the drive.
-A new instance starts at 20% Distortion Amount, so it does something audible
+A new instance starts at 20% Drive, so it does something audible
 straight away.
 
 **NAM profiles** — load your own `.nam` amp and pedal captures in

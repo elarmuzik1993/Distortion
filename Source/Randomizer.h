@@ -105,7 +105,7 @@ namespace Randomizer
         toggle("lfoEnabled");
         toggle("lfoInvert");
         choice("lfoWaveform", 5);             // Sine, Triangle, Square, Saw, Random
-        choice("lfoDestination", 5);          // Distortion, Tone, Shape, Dist Mix, Output Gain
+        choice("lfoDestination", 5);          // Drive, Tone, Shape, Blend, Output Gain
 
         // COMPRESSION
         continuous("compPeakReduction", 0.0f, 100.0f);

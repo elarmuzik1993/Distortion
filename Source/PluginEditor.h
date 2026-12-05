@@ -557,7 +557,9 @@ public:
     }
 
 private:
-    // Area the logo is drawn into: centre third of the component, aspect-ratio preserved
+    // Area the logo is drawn into, centred, aspect-ratio preserved: at most a third of the
+    // width and 46% of the title strip's height. The outline logo (aspect ~8.5) is then
+    // ~195 px wide at 100%, clear of the toolbar buttons on both sides.
     juce::Rectangle<float> getLogoBounds() const
     {
         if (!logoImage.isValid())
@@ -565,11 +567,11 @@ private:
 
         auto bounds = getLocalBounds().toFloat();
 
-        // Scale down by 3x - use only 1/3 of the available space
-        const float scaleFactor = 3.0f;
+        constexpr float maxWidthFraction  = 1.0f / 3.0f;
+        constexpr float maxHeightFraction = 0.46f;
         auto scaledBounds = bounds.withSizeKeepingCentre(
-            bounds.getWidth() / scaleFactor,
-            bounds.getHeight() / scaleFactor
+            bounds.getWidth() * maxWidthFraction,
+            bounds.getHeight() * maxHeightFraction
         );
 
         // Calculate scaling to fit within scaled bounds while maintaining aspect ratio
@@ -2588,7 +2590,7 @@ public:
         g.setFont(juce::Font(11.0f * uiScale, juce::Font::bold));
 
         auto textBounds = boxBounds.reduced(3, 0);
-        // Squeeze the wide entries ("Distortion", "High Pass", "Compress") rather
+        // Squeeze the wide entries ("Out Gain", "High Pass", "Compress") rather
         // than ellipsing them - drawText would clip them to "Dist...", "Compr...".
         g.drawFittedText(displayText, textBounds, juce::Justification::centred, 1, 0.6f);
     }

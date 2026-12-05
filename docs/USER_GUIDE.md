@@ -14,10 +14,10 @@ Not installed yet? See [INSTALL.md](../INSTALL.md).
 2. **Pick a preset** from the box at the top left. *808 Safe* and *Bass Driver* are good
    starting points for low end, *Warm Tube* and *Vintage Tape* for gentle colour, *Hard
    Clip* and *EXTREME* for heavy sounds.
-3. **Turn Distortion Amount** (the big knob in the middle) until you like the grit. A fresh
+3. **Turn Drive** (the big knob in the middle) until you like the grit. A fresh
    instance starts at 20%, a light warmth; most of the grit is in the upper half.
 4. **Set Sub Guard** if the bass gets muddy: it keeps everything below its frequency clean.
-5. **Use Dist Mix** to blend clean signal back in, and **Output Gain** to match the level.
+5. **Use Blend** to blend clean signal back in, and **Output Gain** to match the level.
 
 Auto Gain is on by default, so turning the drive up does not make the track much louder.
 
@@ -30,18 +30,19 @@ Auto Gain is on by default, so turning the drive up does not make the track much
 | **Sub Guard** | Keeps the lows clean. Everything below the set frequency (up to 200 Hz) bypasses the distortion and is added back afterwards. Turn it fully left (25 Hz or below) to switch it off. Start around 80–120 Hz for 808s and bass. |
 | **Input Gain** | How hard the signal hits the distortion. The centre is unchanged; fully right adds 9 dB, fully left turns it down to silence. |
 | **Shape** | One-knob voicing. Left (Bark) pushes the mids for a forward, aggressive sound; centre (Flat) does nothing; right (Scoop) cuts the mids and brightens the top. Double-click to reset to Flat. |
-| **Dist Mix** | Blend of distorted and clean signal inside the distortion stage. 100% is fully distorted; lower it for parallel distortion that keeps the original punch. |
-| **Distortion Amount** | How much distortion. It starts clean: the first 10% fades the distortion in, and from there it builds up steadily, with the top of the knob the heaviest. Below 0.5% (with the compressor off) the distortion is skipped entirely and the sound passes through clean. EXTREME pushes the whole range much harder. |
+| **Blend** | Blend of distorted and clean signal inside the distortion stage. 100% is fully distorted; lower it for parallel distortion that keeps the original punch. The clean part still goes through Tone, the compressor and the EQ, so the two stay glued together (MIX, below, is different). Called "Dist Mix" before. |
+| **Drive** | How much distortion. It starts clean: the first 10% fades the distortion in, and from there it builds up steadily, with the top of the knob the heaviest. Below 0.5% (with the compressor off) the distortion is skipped entirely and the sound passes through clean. EXTREME pushes the whole range much harder. Called "Distortion Amount" before. |
 | **Tone** | Smooths the top end of the distortion, from 2 kHz (dark) to 20 kHz (fully open). |
-| **Wave Mix** | Blends in an extra waveshaper for more harmonic density. 0% leaves it out. |
+| **Harmonics** | Adds an extra waveshaper after the distortion for more harmonic density. 0% leaves it out. Called "Wave Mix" before. |
 | **Output Gain** | Final level, ±9 dB. The centre is unchanged. |
 
 **MIX** (the slider under the preset box) blends the whole processed sound with your dry
-signal. 100% is fully processed.
+signal. 100% is fully processed. Its clean part skips the effect: no distortion, compressor or
+EQ.
 
 ---
 
-## The clip-type column (between Distortion Amount and Tone)
+## The clip-type column (between Drive and Tone)
 
 - **Clip type** (top button): the character of the distortion. Click to step to the next
   one, double-click for the full list:
@@ -77,7 +78,7 @@ are free to download online.
   profile without reloading. With nothing loaded, NAM brings back your last profile.
 - **Remove**: PROFILE → **Clear profile**. **Show library folder** opens the folder in your
   file browser.
-- Distortion Amount sets how hard the capture is driven, and EXTREME pushes it further.
+- Drive sets how hard the capture is driven, and EXTREME pushes it further.
 - New instances reopen your last profile; turn that off in Settings → **Recall Profile**.
 
 ---
@@ -137,7 +138,7 @@ The LFO moves a control up and down automatically, for wobbles, pulses and tremo
   picks a note length (1/1 to 1/32, including triplets).
 - **LFO Depth**: how far it moves the target.
 - **Wave**: the movement's shape: sine, triangle, square, saw or random.
-- **Target**: what it moves: Distortion amount, Tone, Shape, Dist Mix or Output Gain.
+- **Target**: what it moves: Drive, Tone, Shape, Blend or Output Gain.
 - **INV**: reverses the direction of the movement.
 
 Knobs being moved by the LFO pulse so you can see what is happening.
@@ -157,7 +158,7 @@ An LA-2A-style compressor that evens out the level after the distortion.
 ## Settings (gear button)
 
 **Processing**
-- **Smooth Tone**: puts the Tone filter after the waveshaper, so it also softens the
+- **Smooth Tone**: puts the Tone filter after the Harmonics waveshaper, so it also softens the
   harmonics the waveshaper adds. Off (default) is grittier. It only matters with Tone
   turned down. (Called "Anti-Alias" before; aliasing is handled by Oversampling.)
 - **Oversampling**: Off, 2x or 4x (default). Higher sounds cleaner on bright, heavy
@@ -190,8 +191,8 @@ An LA-2A-style compressor that evens out the level after the distortion.
 
 - **808s and bass**: Sub Guard at 80–120 Hz, Shape slightly toward Bark, Tube or Tape.
   The sub stays clean and solid; the distortion adds harmonics you hear on small speakers.
-- **Drums**: Transformer or Tape with Dist Mix around 50% keeps the transient punch.
-- **Vocals**: low Distortion Amount, Tube, Dist Mix 30–50%, Tone around 8–10 kHz.
+- **Drums**: Transformer or Tape with Blend around 50% keeps the transient punch.
+- **Vocals**: low Drive, Tube, Blend 30–50%, Tone around 8–10 kHz.
 - **Too harsh?** Lower Tone, try Shape toward Bark, or switch on Smooth Tone.
 - **Too quiet or loud after tweaking?** Check that Auto Gain is on, then trim Output Gain.
 
