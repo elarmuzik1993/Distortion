@@ -23,6 +23,7 @@ namespace diag
         r.nonFiniteBlocks = anomalies.nonFiniteBlocks;
         r.totalBlocks     = anomalies.totalBlocks;
         r.createdUtc      = juce::Time::getCurrentTime().toISO8601 (true);
+        r.fitMessage();   // last, once every other field is in the body it measures
         return r;
     }
 

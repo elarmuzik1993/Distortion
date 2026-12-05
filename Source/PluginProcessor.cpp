@@ -226,10 +226,18 @@ PluginProcessor::~PluginProcessor()
     stopTimer();
     if (drainTimer != nullptr)
         drainTimer->stopTimer();
-    // Flush this session's anomalies as an 'auto' report (consent re-checked here).
+    reportSender.reset();   // joins the background thread (bounded), so no drain holds the report below
+    // Refresh this session's auto report with the final counts (consent re-checked here):
+    // update the one pollDiagnostics() queued, or queue it now if the timer never ran.
+    // An update that fails means a drain already took it; it is not queued twice.
     if (bugReportsEnabled.load() && reportStore != nullptr && sink.hasAnomalies())
-        enqueueAndComposeReport ("auto", {});
-    reportSender.reset();   // joins the background thread (bounded)
+    {
+        const juce::ScopedLock sl (autoReportLock);
+        if (autoReportFile == juce::File())
+            enqueueAndComposeReport ("auto", {});
+        else
+            reportStore->update (autoReportFile, composeReport ("auto", {}));
+    }
     pingSender.reset();     // joins the background thread (bounded)
     parameters.removeParameterListener("linearPhaseDry", this);
 
@@ -257,23 +265,50 @@ void PluginProcessor::buildReportPipeline (const juce::File& dir, diag::ITranspo
     reportSender = std::make_unique<diag::ReportSender> (*reportStore, transport, diag::reportEndpoint());
 }
 
-void PluginProcessor::enqueueAndComposeReport (const juce::String& trigger, const juce::String& message)
+diag::Report PluginProcessor::composeReport (const juce::String& trigger, const juce::String& message) const
 {
-    if (reportStore == nullptr)
-        return;
-    auto report = diag::ReportComposer::compose (trigger, message, sink.snapshot(),
-                                                 getSampleRate(), getBlockSize(),
-                                                 wrapperType, installId);
-    reportStore->enqueue (report);
+    return diag::ReportComposer::compose (trigger, message, sink.snapshot(),
+                                          getSampleRate(), getBlockSize(),
+                                          wrapperType, installId);
 }
 
-void PluginProcessor::submitUserReport (const juce::String& message)
+juce::File PluginProcessor::enqueueAndComposeReport (const juce::String& trigger, const juce::String& message)
 {
     if (reportStore == nullptr)
-        return;
-    enqueueAndComposeReport ("user", message);   // user reports always send (consent at submit)
-    if (reportSender != nullptr)
+        return {};
+    return reportStore->enqueue (composeReport (trigger, message));
+}
+
+juce::File PluginProcessor::submitUserReport (const juce::String& message)
+{
+    if (reportStore == nullptr || message.trim().isEmpty())
+        return {};
+    auto queued = enqueueAndComposeReport ("user", message.trim());   // user reports always send (consent at submit)
+    if (queued != juce::File() && reportSender != nullptr)
         reportSender->requestDrain (bugReportsEnabled.load());   // best-effort immediate flush
+    return queued;
+}
+
+PluginProcessor::UserReportStatus PluginProcessor::userReportStatus (const juce::File& report) const
+{
+    if (report == juce::File())
+        return UserReportStatus::notSaved;
+    const bool queued = report.existsAsFile() || report.withFileExtension (".sending").existsAsFile();
+    if (! queued)
+        return UserReportStatus::sent;
+    return reportSender != nullptr && reportSender->isDraining() ? UserReportStatus::sending
+                                                                 : UserReportStatus::saved;
+}
+
+void PluginProcessor::pollDiagnostics()
+{
+    if (! bugReportsEnabled.load() || reportStore == nullptr || ! sink.hasAnomalies())
+        return;
+    const juce::ScopedLock sl (autoReportLock);
+    if (autoReportTried)
+        return;   // once a session: a failed write is retried at teardown, not every tick
+    autoReportTried = true;
+    autoReportFile = enqueueAndComposeReport ("auto", {});
 }
 
 void PluginProcessor::initDiagnosticsForTesting (const juce::File& dir, diag::ITransport& transport)
@@ -1081,6 +1116,7 @@ void PluginProcessor::timerCallback()
     if (oversamplingRebuildPending.exchange(false, std::memory_order_acq_rel))
         requestDuck();
     serviceDuck();
+    pollDiagnostics();
 }
 
 void PluginProcessor::handleAsyncUpdate()

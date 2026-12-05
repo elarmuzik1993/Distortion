@@ -18,6 +18,13 @@ Full development history, newest first.
 - **Randomize draws EQ curves.** Each roll picks a musical shape (tilt, smile, mid scoop, resonant peak, notch, or a "telephone" band using the end filters), or leaves it flat about a quarter of the time. Lock **EQ Curve** to keep your drawing; the EQ's power button is never touched.
 - **A profile that fails to load no longer takes the place of the one still playing.** Clicking the failed file again retries it instead of only naming it, and new instances no longer start with the file that failed; they keep the last profile that loaded.
 
+**Bug reports**
+- **Report a Bug shows what happened.** Send stays off until you type something; after it, the window says Sending..., then Sent, or that the report is saved and goes out the next time Sledge starts.
+- **Long messages arrive.** A message is kept to 4,000 characters, and shortened further if it would not fit the server's limit (accented letters and emoji take more room once sent). A long one used to be refused and never arrived.
+- **An automatic report is saved as soon as the audio goes bad**, not only when the plugin closes, so a host that crashes no longer loses it.
+- **A report the server refuses as invalid is dropped** instead of being retried at every launch for 30 days. A report turned away for being over the hourly limit still waits and goes later.
+- **When the queue is full, automatic reports are dropped before ones you wrote.**
+
 ---
 
 ## v2.5 — CLIP / NAM Switch, EQ End Filters & Better Installers

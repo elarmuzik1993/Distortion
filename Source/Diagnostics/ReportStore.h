@@ -14,13 +14,19 @@ namespace diag
 
         explicit ReportStore (juce::File directory);
 
-        juce::File              enqueue (const Report&);   // writes <uuid>.json then prune()
+        juce::File              enqueue (const Report&);   // writes <uuid>.json then prune(); {} if the write failed
         juce::Array<juce::File> listPending() const;       // *.json only, oldest first
         juce::File              claim (const juce::File& pending);   // .json -> .sending (atomic)
         void                    revert (const juce::File& claimed);  // .sending -> .json
         void                    remove (const juce::File&);
         void                    recoverStaleClaims();       // *.sending -> *.json (startup)
-        void                    prune();                    // cap count + age
+        // Cap age, then count: over the cap, auto reports go first (oldest first), and
+        // user reports only once no auto report is left.
+        void                    prune();
+
+        // Rewrites a pending report. It claims the file first, so a drainer that holds it
+        // (or already sent it) wins and nothing is re-created to send twice. False then.
+        bool                    update (const juce::File& pending, const Report&);
 
     private:
         juce::File dir;

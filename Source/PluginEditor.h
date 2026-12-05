@@ -1037,10 +1037,16 @@ public:
 // Small modal dialog component for "Report a Bug" — holds the privacy notice,
 // a free-text editor, and Send/Cancel buttons. Launched via
 // juce::DialogWindow::LaunchOptions so JUCE owns and cleans up the window.
-class BugReportDialogContent : public juce::Component
+// Send stays off until there is text. After it, the dialog stays open and shows what
+// became of the report (sending, sent, or saved for the next launch).
+// The window is top-level and can outlive the editor, so it touches the processor only
+// while `owner` (a component inside the editor) still exists; the owner closes it too.
+class BugReportDialogContent : public juce::Component,
+                               private juce::Timer
 {
 public:
-    explicit BugReportDialogContent (PluginProcessor& proc) : processor (proc)
+    BugReportDialogContent (PluginProcessor& proc, juce::Component& ownerComponent)
+        : processor (proc), owner (&ownerComponent)
     {
         addAndMakeVisible (noticeLabel);
         noticeLabel.setText (
@@ -1062,15 +1068,18 @@ public:
         textEditor.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xFF1A1A1A));
         textEditor.setColour (juce::TextEditor::textColourId,       juce::Colours::white);
         textEditor.setColour (juce::TextEditor::outlineColourId,    juce::Colour (0xFF333333));
+        textEditor.setInputRestrictions (diag::Report::maxMessageChars);
+        textEditor.onTextChange = [this] { sendButton.setEnabled (textEditor.getText().trim().isNotEmpty()); };
 
         addAndMakeVisible (sendButton);
         sendButton.setButtonText ("Send");
-        sendButton.onClick = [this]()
-        {
-            processor.submitUserReport (textEditor.getText());
-            if (auto* dw = findParentComponentOfClass<juce::DialogWindow>())
-                dw->exitModalState (1);
-        };
+        sendButton.setEnabled (false);
+        sendButton.onClick = [this] { send(); };
+
+        addChildComponent (statusLabel);
+        statusLabel.setJustificationType (juce::Justification::centredLeft);
+        statusLabel.setFont (juce::Font (11.0f));
+        statusLabel.setColour (juce::Label::textColourId, juce::Colour (0xFFDDDDDD));
 
         addAndMakeVisible (cancelButton);
         cancelButton.setButtonText ("Cancel");
@@ -1095,6 +1104,7 @@ public:
         auto buttonRow = r.removeFromTop (28);
         cancelButton.setBounds (buttonRow.removeFromRight (80));
         buttonRow.removeFromRight (8);
+        statusLabel.setBounds (buttonRow);   // takes Send's place once it is hidden
         sendButton.setBounds (buttonRow.removeFromRight (80));
     }
 
@@ -1113,10 +1123,49 @@ public:
     }
 
 private:
+    using Status = PluginProcessor::UserReportStatus;
+
+    void send()
+    {
+        if (owner == nullptr)
+            return;
+        sentReport = processor.submitUserReport (textEditor.getText());
+        textEditor.setReadOnly (true);
+        sendButton.setVisible (false);
+        cancelButton.setButtonText ("Close");
+        statusLabel.setVisible (true);
+        showStatus();
+        startTimer (100);
+    }
+
+    void timerCallback() override { showStatus(); }
+
+    void showStatus()
+    {
+        // Without the editor the processor may be gone: say what is certain and stop.
+        if (owner == nullptr)
+        {
+            stopTimer();
+            statusLabel.setText ("Saved: it will be sent.", juce::dontSendNotification);
+            return;
+        }
+        const auto status = processor.userReportStatus (sentReport);
+        if (status != Status::sending)
+            stopTimer();
+        statusLabel.setText (status == Status::sending ? "Sending..."
+                           : status == Status::sent    ? "Sent. Thank you!"
+                           : status == Status::saved   ? "Could not send now; saved for the next launch."
+                                                       : "Could not save the report.",
+                             juce::dontSendNotification);
+    }
+
     PluginProcessor& processor;
+    juce::Component::SafePointer<juce::Component> owner;
+    juce::File       sentReport;
     juce::Label      noticeLabel;
     juce::TextEditor textEditor;
     juce::TextButton sendButton;
+    juce::Label      statusLabel;
     juce::TextButton cancelButton;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BugReportDialogContent)
@@ -1292,7 +1341,8 @@ public:
         // Report a Bug button — opens the dialog
         addAndMakeVisible(reportBugButton);
         reportBugButton.onClick = [this]() {
-            auto* dialogContent = new BugReportDialogContent(processor);
+            if (bugDialog != nullptr) { bugDialog->toFront(true); return; }
+            auto* dialogContent = new BugReportDialogContent(processor, *this);
             juce::DialogWindow::LaunchOptions opts;
             opts.content.setOwned(dialogContent);
             opts.dialogTitle = "Report a Bug";
@@ -1301,13 +1351,19 @@ public:
             opts.useNativeTitleBar = false;
             opts.resizable = false;
             if (auto* dw = opts.launchAsync())
+            {
+                bugDialog = dw;
                 dw->toFront (true);   // pull the new window to front + request focus now,
                                       // rather than waiting on the window manager
+            }
         };
     }
 
     ~SettingsContent() override
     {
+        // The dialog is a top-level window holding a reference to the processor:
+        // close it with the editor rather than leave it to outlive the plugin.
+        delete bugDialog.getComponent();
         smoothToneToggle.setLookAndFeel(nullptr);
         autoGainToggle.setLookAndFeel(nullptr);
         linearPhaseToggle.setLookAndFeel(nullptr);
@@ -1602,6 +1658,7 @@ private:
     juce::Slider scopeLengthSlider;
     juce::ToggleButton bugReportsToggle;
     juce::TextButton reportBugButton { "Report a Bug" };
+    juce::Component::SafePointer<juce::DialogWindow> bugDialog;   // open Report a Bug window, if any
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cleanModeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoGainAttachment;
