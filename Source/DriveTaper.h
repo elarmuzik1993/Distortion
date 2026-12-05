@@ -28,7 +28,9 @@ namespace DriveTaper
     // How a clip type is shaped. The default is today's curves (and EXTREME's).
     struct Voicing
     {
-        bool  gentle     = false;  // Tube halves matched at zero, Diode dead zone continuous
+        // 1: Tube halves matched at zero, Diode dead zone continuous; 0: today's curves.
+        // Between the two the curves blend, so toggling EXTREME glides instead of clicking.
+        float gentle     = 0.0f;
         float bitSteps   = DSPConstants::BIT_CRUSH_STEPS;
         float diodeDepth = DSPConstants::DIODE_DEAD_ZONE_DEPTH;
     };
@@ -81,8 +83,42 @@ namespace DriveTaper
     {
         if (extreme)
             return {};
-        return { true, bitCrushSteps(amount), diodeDepth(amount) };
+        return { 1.0f, bitCrushSteps(amount), diodeDepth(amount) };
     }
+
+    // drive() at every 1% of the knob, read with linear interpolation (within 0.002 dB),
+    // for the path that needs it every sample: an LFO on Distortion Amount. Built once, at
+    // construction; reading it allocates nothing. Amounts outside 0..100 clamp. (Bit
+    // Crusher's steps are not tabled: an approximation moves its quantiser's edges, so
+    // the processor caches the exact value instead.)
+    class Table
+    {
+    public:
+        Table()
+        {
+            for (int i = 0; i < kSize; ++i)
+                for (int c = 0; c < 7; ++c)
+                    driveGain[c][i] = DriveTaper::drive(static_cast<float>(i), c);
+        }
+
+        float drive(float amount, int clipType) const noexcept
+        {
+            return (clipType >= 0 && clipType < 7) ? read(driveGain[clipType], amount) : DriveTaper::drive(amount, clipType);
+        }
+
+    private:
+        static constexpr int kSize = 101;   // 0, 1, ... 100 %
+
+        static float read(const float (&t)[kSize], float amount) noexcept
+        {
+            const float x = juce::jlimit(0.0f, 100.0f, amount);
+            const int i = std::min(static_cast<int>(x), kSize - 2);
+            const float f = x - static_cast<float>(i);
+            return t[i] + f * (t[i + 1] - t[i]);
+        }
+
+        float driveGain[7][kSize] {};
+    };
 
     // The knob position that gives a pre-taper session (state version < 5) its old drive,
     // never inside the fade. Only Bit Crusher (floor 0 dB) ever needs the clamp.

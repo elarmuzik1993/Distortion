@@ -384,11 +384,12 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
         {
             // Negative: softer clipping with odd harmonics. Gentle: the same slope at zero
             // as the positive half (1.6 x threshold), so the asymmetry, and the 2nd
-            // harmonic, grows with level instead of a fixed 4.9% at any level.
-            if (voicing.gentle)
-                y = FastMath::tanh(y * 1.6f * posClipThreshold / 0.9f) * 0.9f;
-            else
-                y = FastMath::tanh(y * 1.2f) * 0.9f;
+            // harmonic, grows with level instead of a fixed 4.9% at any level. In between
+            // (EXTREME toggling) the two blend.
+            const float g = voicing.gentle;
+            const float gentleHalf = g > 0.0f ? FastMath::tanh(y * 1.6f * posClipThreshold / 0.9f) * 0.9f : 0.0f;
+            const float todayHalf  = g < 1.0f ? FastMath::tanh(y * 1.2f) * 0.9f : 0.0f;
+            y = g >= 1.0f ? gentleHalf : g <= 0.0f ? todayHalf : todayHalf + g * (gentleHalf - todayHalf);
             y += (0.08f * harmonicScale) * y * y * y;  // 3rd harmonic (sub-linear scaled)
         }
 
@@ -490,17 +491,15 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
             y = -0.6f + FastMath::atan((y + 0.6f) * 3.5f) * 0.2f;
         }
 
-        // Add crossover distortion character
-        if (voicing.gentle)
-        {
-            // Continuous dead zone, its depth following the knob: quiet signals no longer
-            // distort most.
-            const float d  = voicing.diodeDepth;
-            const float dz = DSPConstants::DIODE_DEAD_ZONE;
-            y = std::abs(y) < dz ? y * (1.0f - d) : y - std::copysign(dz, y) * d;
-        }
-        else if (std::abs(y) < 0.05f)
-            y *= 0.7f;  // Dead zone near zero crossing (today's, a step at |y| = 0.05)
+        // Add crossover distortion character. Gentle: a continuous dead zone, its depth
+        // following the knob, so quiet signals no longer distort most. Today's: a step at
+        // |y| = 0.05. In between (EXTREME toggling) the two blend.
+        const float g = voicing.gentle;
+        const float dz = DSPConstants::DIODE_DEAD_ZONE;
+        const float d  = voicing.diodeDepth;
+        const float gentleZone = std::abs(y) < dz ? y * (1.0f - d) : y - std::copysign(dz, y) * d;
+        const float todayZone  = std::abs(y) < 0.05f ? y * 0.7f : y;
+        y = g >= 1.0f ? gentleZone : g <= 0.0f ? todayZone : todayZone + g * (gentleZone - todayZone);
 
         // Final saturation
         y = FastMath::tanh(y * 2.2f) * 0.9f;
@@ -797,6 +796,8 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     distMixRamp.reset(distMixParam ? distMixParam->load() / 100.0f : 1.0f);
     extremePushRamp.reset(extremeEnabledParam && extremeEnabledParam->load() > 0.5f
                               ? DSPConstants::EXTREME_DRIVE_MULT : 1.0f);
+    amountRamp.reset(distParam);
+    extremeRamp.reset(extremeEnabledParam && extremeEnabledParam->load() > 0.5f ? 1.0f : 0.0f);
 
     // Update all sample-rate-dependent coefficients (DC blocking, compression, etc.)
     updateSampleRateDependentCoefficients(sampleRate);
@@ -1857,6 +1858,16 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     driveRamp    .rampTo(distortionDrive, actualOversampledSamples);
     distMixRamp  .rampTo(targetMixAmount, actualOversampledSamples);
     extremePushRamp.rampTo(extremeEnabled ? DSPConstants::EXTREME_DRIVE_MULT : 1.0f, actualOversampledSamples);
+    amountRamp   .rampTo(modulatedDistortionParam, actualOversampledSamples);
+    // Lands exactly on 0 or 1 once the glide is over, so a settled EXTREME (or normal
+    // mode) takes the plain path in applyDistortionStage, with no blend left running.
+    {
+        const float extremeTarget = extremeEnabled ? 1.0f : 0.0f;
+        if (std::abs(extremeRamp.peek() - extremeTarget) < 1.0e-3f)
+            extremeRamp.reset(extremeTarget);
+        else
+            extremeRamp.rampTo(extremeTarget, actualOversampledSamples);
+    }
 
     if (actualOversampledSamples > static_cast<size_t>(subGuardSplitter.getLowBand().getNumSamples()))
     {
@@ -2317,10 +2328,12 @@ void PluginProcessor::migrateState(const juce::XmlElement& xmlState)
     // Distortion Amount went from 1x..4x drive to a per-clip dB taper with a fade-in
     // (DriveTaper.h). Move the knob to where it gives the old drive, so a session
     // sounds as loud and as driven as it did. EXTREME kept the old mapping, and a NAM
-    // profile has its own curve: both keep their value.
-    if (loadedVersion < 5
-        && xmlState.getStringAttribute(profilePathAttribute).isEmpty()
-        && extremeEnabledParam->load() <= 0.5f)
+    // profile has its own curve: both keep their value. A profile parked by the CLIP /
+    // NAM switch does not play, the clip type does, so that session moves like one
+    // without a profile.
+    const bool profilePlays = xmlState.getStringAttribute(profilePathAttribute).isNotEmpty()
+                           && xmlState.getBoolAttribute(profileEnabledAttribute, true);
+    if (loadedVersion < 5 && ! profilePlays && extremeEnabledParam->load() <= 0.5f)
         if (auto* param = parameters.getParameter("distortionAmount"))
         {
             const int clip = static_cast<int>(clipTypeParam->load());
@@ -3062,14 +3075,28 @@ void PluginProcessor::applyPreHighpass(juce::AudioBuffer<float>& buffer)
 
 void PluginProcessor::applyPreCompression(juce::dsp::AudioBlock<float> block)
 {
-    // Light compression to even out dynamics before distortion
-    if (pb_modulatedDistortionParam < 0.5f || pb_extremeEnabled)
-        return;
-
+    // Light compression to even out dynamics before distortion.
     // The tamer fades in with the clip (DriveTaper::wet): the clip's dry share is this
     // block, so at 0.5% it has to be the untouched input, or a signal over the threshold
-    // drops (3.2 dB at -6 dBFS) the moment the drive engages.
-    const float share = DriveTaper::wet(pb_modulatedDistortionParam);
+    // drops (3.2 dB at -6 dBFS) the moment the drive engages. EXTREME has no tamer. The
+    // share glides across the block from where the amount and EXTREME ramps start to
+    // where they end, so automating the knob or toggling EXTREME does not step it.
+    // A NAM profile has no clip fade, so its tamer stays at full strength from 0.5%, as
+    // it always was.
+    const bool profile = profileMode;
+    const auto shareAt = [profile](float amount, float extreme)
+    {
+        const float on = profile ? (amount < DSPConstants::DRIVE_BYPASS_BELOW ? 0.0f : 1.0f)
+                                 : DriveTaper::wet(amount);
+        return on * (1.0f - extreme);
+    };
+    const float n = static_cast<float>(pb_numSamples);
+    const float shareStart = shareAt(amountRamp.peek(), extremeRamp.peek());
+    const float shareEnd   = shareAt(amountRamp.peek() + amountRamp.delta * n,
+                                     extremeRamp.peek() + extremeRamp.delta * n);
+    if (shareStart <= 0.0f && shareEnd <= 0.0f)
+        return;
+    const float shareStep = pb_numSamples > 0 ? (shareEnd - shareStart) / n : 0.0f;
 
     const float thresholdLinear = juce::Decibels::decibelsToGain(DSPConstants::PRE_COMP_THRESHOLD_DB);
     const float ratio = DSPConstants::PRE_COMP_RATIO;
@@ -3078,6 +3105,7 @@ void PluginProcessor::applyPreCompression(juce::dsp::AudioBlock<float> block)
 
     for (size_t sample = 0; sample < pb_numSamples; ++sample)
     {
+        const float share = shareStart + shareStep * static_cast<float>(sample);
         for (size_t channel = 0; channel < pb_numChannels && channel < 2; ++channel)
         {
             float* data = block.getChannelPointer(channel);
@@ -3112,7 +3140,8 @@ void PluginProcessor::applyPreCompression(juce::dsp::AudioBlock<float> block)
 
 float PluginProcessor::applyDistortionStage(float inputSample, int channel,
                                             float currentGain, float sampleDrive,
-                                            float sampleMixAmount, float sampleDistortionParam)
+                                            float sampleMixAmount, float sampleDistortionParam,
+                                            float sampleExtreme)
 {
     // Bypass when distortion amount is negligible (< 0.5%)
     if (sampleDistortionParam < DSPConstants::DRIVE_BYPASS_BELOW)
@@ -3135,25 +3164,38 @@ float PluginProcessor::applyDistortionStage(float inputSample, int channel,
                                              1.0f / (1.0f + std::sqrt(clampedEnv)));
 
     // Normal mode: the curves follow the knob (DriveTaper::voicing, filled for this clip
-    // type only, so Bit Crusher alone pays for its exp2); EXTREME keeps today's.
+    // type only); EXTREME keeps today's. sampleExtreme (0 normal .. 1 EXTREME) glides
+    // across the block EXTREME toggles in, and everything that differs between the two
+    // blends with it, so the switch does not land in one sample.
+    const float e = sampleExtreme;
     DriveTaper::Voicing voicing;
-    if (! pb_extremeEnabled)
+    if (e < 1.0f)
     {
-        voicing.gentle = true;
+        voicing.gentle = 1.0f - e;
         voicing.diodeDepth = DriveTaper::diodeDepth(sampleDistortionParam);
         if (pb_clipType == 2)
-            voicing.bitSteps = DriveTaper::bitCrushSteps(sampleDistortionParam);
+        {
+            // Exact (a table moves the quantiser's edges), but an exp2 only when the
+            // amount has moved since the last sample, never at rest.
+            if (sampleDistortionParam != bitStepsAmount)
+            {
+                bitStepsAmount = sampleDistortionParam;
+                bitStepsValue  = DriveTaper::bitCrushSteps(sampleDistortionParam);
+            }
+            voicing.bitSteps = bitStepsValue + e * (DSPConstants::BIT_CRUSH_STEPS - bitStepsValue);
+        }
     }
 
     // Below unity drive (the bottom of the normal-mode taper) the makeup lifts the
     // output back, so turning down cleans the sound without making it quieter.
     const float distorted = applyStudioDistortion(inputSample, currentGain, sampleDrive,
-        pb_clipType, pb_extremeEnabled ? 1.0f : harmonicScale, channel, voicing)
+        pb_clipType, e >= 1.0f ? 1.0f : harmonicScale + e * (1.0f - harmonicScale), channel, voicing)
         * DriveTaper::makeup(sampleDrive);
 
     // Wet/dry mix (per-sample interpolated to prevent zipper noise). In normal mode the
     // clip fades in over the first 10% of the knob, so 0.5% is the dry signal.
-    const float wetMix = sampleMixAmount * (pb_extremeEnabled ? 1.0f : DriveTaper::wet(sampleDistortionParam));
+    const float w = DriveTaper::wet(sampleDistortionParam);
+    const float wetMix = sampleMixAmount * (e >= 1.0f ? 1.0f : w + e * (1.0f - w));
     return inputSample * (1.0f - wetMix) + distorted * wetMix;
 }
 
@@ -3163,8 +3205,9 @@ PluginProcessor::SampleControls PluginProcessor::advanceSampleControls(float lfo
     c.gain            = inputGainRamp.advance();
     c.drive           = driveRamp.advance();
     c.mix             = distMixRamp.advance();
-    c.distortionParam = pb_modulatedDistortionParam;
+    c.distortionParam = amountRamp.advance();
     c.push            = extremePushRamp.advance();
+    c.extreme         = extremeRamp.advance();
 
     // Only destinations 0 (distortion) and 3 (mix) are modulated here. Destination 4
     // (output gain) is handled in the output-gain stage; advancing lfoPhase here too
@@ -3182,7 +3225,7 @@ PluginProcessor::SampleControls PluginProcessor::advanceSampleControls(float lfo
             c.distortionParam = juce::jlimit(0.0f, 100.0f,
                 pb_distortionParam + sampleLfoMod * 50.0f);
             c.drive = pb_extremeEnabled ? DriveTaper::legacyDrive(c.distortionParam) * DSPConstants::EXTREME_DRIVE_MULT
-                                        : DriveTaper::drive(c.distortionParam, pb_clipType);
+                                        : driveTable.drive(c.distortionParam, pb_clipType);
         }
         else if (pb_lfoDestination == 3)
         {
@@ -3558,7 +3601,7 @@ bool PluginProcessor::applySubGuardSplit()
             {
                 auto* channelData = pb_oversampledBlock.getChannelPointer(channel);
                 channelData[sample] = applyDistortionStage(channelData[sample],
-                    static_cast<int>(channel), c.gain, c.drive, c.mix, c.distortionParam);
+                    static_cast<int>(channel), c.gain, c.drive, c.mix, c.distortionParam, c.extreme);
             }
         }
     }

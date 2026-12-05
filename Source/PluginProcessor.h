@@ -727,6 +727,16 @@ private:
     LinearRamp<float> driveRamp     { 1.0f };
     LinearRamp<float> distMixRamp   { 1.0f };
     LinearRamp<float> extremePushRamp { 1.0f };   // profile mode's EXTREME, ramped like the drive
+    // Distortion Amount (0..100) and EXTREME (0 off, 1 on), ramped like the drive, so the
+    // normal-mode fade, the tamer's share and the curves' voicing glide sample by sample.
+    LinearRamp<float> amountRamp  { 0.0f };
+    LinearRamp<float> extremeRamp { 0.0f };
+    // Drive / bit steps without a pow per sample. Shared, not per instance: tests keep
+    // several processors on the stack, and 3 KB more each overflowed a Debug stack.
+    static inline const DriveTaper::Table driveTable {};
+    // Bit Crusher's steps for the last amount seen (audio thread only).
+    float bitStepsAmount = -1.0f;
+    float bitStepsValue  = DSPConstants::BIT_CRUSH_STEPS;
 
     juce::AudioBuffer<float> scopeBuffer;
     juce::AbstractFifo scopeFifo;
@@ -782,12 +792,14 @@ private:
     // All per-sample params are explicit so the caller controls ramp advancement.
     float applyDistortionStage(float inputSample, int channel,
                                float currentGain, float sampleDrive,
-                               float sampleMixAmount, float sampleDistortionParam);
+                               float sampleMixAmount, float sampleDistortionParam,
+                               float sampleExtreme);
     // Per-sample input gain, drive, mix and distortion amount, including LFO
     // modulation (which advances lfoPhase). Shared by every distortion loop so
     // they all modulate identically.
     // push: the EXTREME gain on a profile's input (1, or EXTREME_DRIVE_MULT).
-    struct SampleControls { float gain, drive, mix, distortionParam, push; };
+    // extreme: EXTREME's weight, 0 off .. 1 on, gliding across the block it toggles in.
+    struct SampleControls { float gain, drive, mix, distortionParam, push, extreme; };
     SampleControls advanceSampleControls(float lfoPhaseIncrement) noexcept;
     // Runs the active NAM profile over the given channel buffers in place of the
     // built-in clip type. Returns false (touching nothing) when no profile can

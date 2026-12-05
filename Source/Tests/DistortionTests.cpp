@@ -10898,7 +10898,7 @@ void DriveTaperTests::runTest()
         expectEquals(x.bitSteps, legacy.bitSteps);
         expectEquals(x.diodeDepth, legacy.diodeDepth);
         const auto n = DriveTaper::voicing(50.0f, false);
-        expect(n.gentle);
+        expectEquals(n.gentle, 1.0f);
         expectEquals(n.bitSteps, DriveTaper::bitCrushSteps(50.0f));
         expectEquals(n.diodeDepth, DriveTaper::diodeDepth(50.0f));
     }
@@ -10918,6 +10918,20 @@ void DriveTaperTests::runTest()
         }
         expectEquals(DriveTaper::migrateAmount(0.3f, c), 0.3f);
         expectWithinAbsoluteError(DriveTaper::migrateAmount(100.0f, c), 100.0f, 1.0e-3f);
+    }
+
+    beginTest("The lookup table matches the exact curves");
+    {
+        // An LFO on Distortion Amount reads a table instead of a pow per sample.
+        const DriveTaper::Table table;
+        float worstDrive = 0.0f;
+        for (float a = 0.0f; a <= 100.0f; a += 0.037f)
+            for (int c = 0; c < 7; ++c)
+                worstDrive = std::max(worstDrive, std::abs(dB(table.drive(a, c)) - dB(DriveTaper::drive(a, c))));
+        expect(worstDrive < 0.01f, "drive off by " + juce::String(worstDrive, 4) + " dB");
+        expectWithinAbsoluteError(table.drive(100.0f, 4), 4.0f, 1.0e-4f);
+        expectWithinAbsoluteError(table.drive(150.0f, 4), 4.0f, 1.0e-4f);
+        expectWithinAbsoluteError(table.drive(-3.0f, 4), DriveTaper::drive(0.0f, 4), 1.0e-6f);
     }
 }
 
@@ -11183,6 +11197,84 @@ void GentleDriveTests::runTest()
         expect(step < 0.05f, "biggest step " + juce::String(step, 4));
     }
 
+    beginTest("Automating through the fade does not zipper");
+    for (int c = 0; c < 7; ++c)
+    {
+        // The knob moves 0.5 -> 10% over 200 ms, a block at a time, as host automation
+        // does. Its step must stay that of the sound at rest: a fade stepped per block
+        // shows as a jump at every block edge.
+        PluginProcessor ref;
+        setUp(ref, c, 10.0f, false);
+        bool finite = false;
+        const float atRest = biggestStep(ref, {}, finite);
+
+        PluginProcessor p;
+        setUp(p, c, 0.5f, false);
+        const int begin = static_cast<int>(sr * 0.3), span = static_cast<int>(sr * 0.2);
+        const float step = biggestStep(p, [&](int start)
+        {
+            const float t = juce::jlimit(0.0f, 1.0f, static_cast<float>(start - begin) / static_cast<float>(span));
+            setParameter(p.parameters, "distortionAmount", 0.5f + 9.5f * t);
+        }, finite);
+        expect(finite);
+        expect(step < atRest * 1.15f + 0.0005f, juce::String(names[c]) + ": biggest step " + juce::String(step, 5)
+               + ", at rest " + juce::String(atRest, 5));
+    }
+
+    beginTest("EXTREME toggled in the fade does not click");
+    for (int c = 0; c < 7; ++c)
+    {
+        // At 5% the clip is half wet in normal mode and fully wet in EXTREME, and the
+        // curves change voicing: the switch has to glide, not land in one sample.
+        PluginProcessor ref;
+        setUp(ref, c, 5.0f, false);
+        setParameter(ref.parameters, "extremeEnabled", 1.0f);
+        bool finite = false;
+        const float atRest = biggestStep(ref, {}, finite);
+
+        PluginProcessor p;
+        setUp(p, c, 5.0f, false);
+        const int period = static_cast<int>(sr / 4);
+        const float step = biggestStep(p, [&](int start)
+        {
+            if (start % period < block)
+                setParameter(p.parameters, "extremeEnabled", ((start / period) % 2) ? 1.0f : 0.0f);
+        }, finite);
+        expect(finite);
+        expect(step < atRest * 1.15f + 0.0005f, juce::String(names[c]) + ": biggest step " + juce::String(step, 5)
+               + ", EXTREME at rest " + juce::String(atRest, 5));
+    }
+
+    beginTest("A NAM profile keeps its full tamer");
+    {
+        // A profile has no clip fade, so its tamer runs as it did before the taper: at
+        // full strength from 0.5%. Fading it would change how every profile sounds.
+        PluginProcessor p;
+        setUp(p, 1, 2.0f, false);
+        auto tamed = [&](bool profile, float amount)
+        {
+            constexpr int len = 4096;
+            juce::AudioBuffer<float> b(2, len);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int n = 0; n < len; ++n)
+                    b.setSample(ch, n, 0.5f);   // -6 dBFS, over the -12 dB threshold
+            p.profileMode = profile;
+            p.amountRamp.reset(amount);
+            p.extremeRamp.reset(0.0f);
+            p.preCompEnvelope[0] = p.preCompEnvelope[1] = 1.0f;
+            p.pb_numSamples = len;
+            p.pb_numChannels = 2;
+            juce::dsp::AudioBlock<float> blk(b);
+            p.applyPreCompression(blk);
+            p.profileMode = false;
+            return b.getSample(0, len - 1);
+        };
+        const float full = tamed(false, 100.0f);
+        expect(full < 0.45f, "the tamer at full strength: " + juce::String(full, 4));
+        expectWithinAbsoluteError(tamed(true, 2.0f), full, 1.0e-5f, "profile at 2%");
+        expectWithinAbsoluteError(tamed(true, 0.5f), full, 1.0e-5f, "profile at 0.5%");
+    }
+
     beginTest("EXTREME toggled at 30% stays finite");
     {
         PluginProcessor p;
@@ -11199,7 +11291,8 @@ void GentleDriveTests::runTest()
     }
 
     // A session as `version` wrote it, from a processor with these settings.
-    auto savedState = [](int clip, float amount, bool extreme, int version, const juce::String& profilePath = {})
+    auto savedState = [](int clip, float amount, bool extreme, int version, const juce::String& profilePath = {},
+                         bool profileOn = true)
     {
         PluginProcessor src;
         setParameter(src.parameters, "clipType", static_cast<float>(clip));
@@ -11214,6 +11307,8 @@ void GentleDriveTests::runTest()
         xml->setAttribute(PluginProcessor::stateVersionAttribute, version);
         if (profilePath.isNotEmpty())
             xml->setAttribute(PluginProcessor::profilePathAttribute, profilePath);
+        if (! profileOn)
+            xml->setAttribute(PluginProcessor::profileEnabledAttribute, false);
         juce::AudioProcessor::copyXmlToBinary(*xml, out);
         return out;
     };
@@ -11235,6 +11330,12 @@ void GentleDriveTests::runTest()
 
     beginTest("A version-4 session with a NAM profile keeps its amount");
     expectWithinAbsoluteError(restoredAmount(savedState(1, 40.0f, false, 4, "C:/x.nam")), 40.0f, 0.05f);
+
+    beginTest("A version-4 session with its profile parked keeps its drive");
+    // The CLIP / NAM switch on CLIP: the clip type plays, so the knob moves as for a
+    // session without a profile.
+    expectWithinAbsoluteError(restoredAmount(savedState(1, 40.0f, false, 4, "C:/x.nam", false)),
+                              DriveTaper::migrateAmount(40.0f, 1), 0.05f);
 
     beginTest("A version-4 Bit Crusher session at 2% lands at 10%");
     expectWithinAbsoluteError(restoredAmount(savedState(2, 2.0f, false, 4)), 10.0f, 0.05f);
