@@ -10,6 +10,7 @@
 #include "../RandomizeHistory.h"
 #include "../RTAllocationGuard.h"
 #include "../ShapeFilter.h"
+#include "../DriveTaper.h"
 #include "../GraphicEqCurve.h"
 #include "../Tools/Measure.h"
 #include <atomic>
@@ -10844,6 +10845,77 @@ void ClipPolarityTests::runTest()
     {
         const double g = fundamentalGain(clip, 100.0f, 100.0f);
         expect(g > -3.0, "clip " + juce::String(clip) + ": " + juce::String(g, 1) + " dB");
+    }
+}
+
+void DriveTaperTests::runTest()
+{
+    using namespace DSPConstants;
+    auto dB = [](float g) { return 20.0f * std::log10(g); };
+
+    beginTest("Top is today's 100%");
+    for (int c = 0; c < 7; ++c)
+        expectWithinAbsoluteError(DriveTaper::drive(100.0f, c), 4.0f, 1.0e-4f, "clip " + juce::String(c));
+    expectEquals(DriveTaper::legacyDrive(0.0f), 1.0f);
+    expectWithinAbsoluteError(DriveTaper::legacyDrive(100.0f), 4.0f, 1.0e-6f);
+
+    beginTest("Floor per clip");
+    for (int c = 0; c < 7; ++c)
+        expectWithinAbsoluteError(dB(DriveTaper::drive(0.0f, c)), DRIVE_FLOOR_DB[c], 1.0e-3f,
+                                  "clip " + juce::String(c));
+
+    beginTest("Monotonic");
+    for (int c = 0; c < 7; ++c)
+        for (float a = 0.0f; a < 100.0f; a += 0.5f)
+            expect(DriveTaper::drive(a + 0.5f, c) > DriveTaper::drive(a, c),
+                   "clip " + juce::String(c) + " at " + juce::String(a));
+
+    beginTest("Makeup");
+    expectEquals(DriveTaper::makeup(0.25f), 4.0f);
+    expectEquals(DriveTaper::makeup(1.0f), 1.0f);
+    expectEquals(DriveTaper::makeup(2.0f), 1.0f);
+
+    beginTest("Fade");
+    expectEquals(DriveTaper::wet(0.0f), 0.0f);
+    expectEquals(DriveTaper::wet(0.5f), 0.0f);
+    expectWithinAbsoluteError(DriveTaper::wet(5.25f), 0.5f, 1.0e-6f);
+    expectEquals(DriveTaper::wet(10.0f), 1.0f);
+    expectEquals(DriveTaper::wet(50.0f), 1.0f);
+
+    beginTest("Curve settings follow the knob");
+    expectWithinAbsoluteError(DriveTaper::bitCrushSteps(0.0f), 4096.0f, 1.0e-2f);
+    expectEquals(DriveTaper::bitCrushSteps(100.0f), 32.0f);
+    expectEquals(DriveTaper::diodeDepth(0.0f), 0.0f);
+    expectWithinAbsoluteError(DriveTaper::diodeDepth(100.0f), 0.3f, 1.0e-6f);
+
+    beginTest("EXTREME gets today's voicing");
+    {
+        const DriveTaper::Voicing legacy;
+        const auto x = DriveTaper::voicing(50.0f, true);
+        expect(x.gentle == legacy.gentle);
+        expectEquals(x.bitSteps, legacy.bitSteps);
+        expectEquals(x.diodeDepth, legacy.diodeDepth);
+        const auto n = DriveTaper::voicing(50.0f, false);
+        expect(n.gentle);
+        expectEquals(n.bitSteps, DriveTaper::bitCrushSteps(50.0f));
+        expectEquals(n.diodeDepth, DriveTaper::diodeDepth(50.0f));
+    }
+
+    beginTest("Migration keeps the drive");
+    for (int c = 0; c < 7; ++c)
+    {
+        for (float old : { 0.5f, 2.0f, 6.0f, 20.0f, 50.0f, 85.0f, 100.0f })
+        {
+            const float n = DriveTaper::migrateAmount(old, c);
+            const juce::String where = "clip " + juce::String(c) + ", old " + juce::String(old);
+            expect(n >= 10.0f, where + " -> " + juce::String(n));
+            if (n > 10.0001f)
+                expectWithinAbsoluteError(dB(DriveTaper::drive(n, c)), dB(DriveTaper::legacyDrive(old)), 0.01f, where);
+            else
+                expect(c == 2 && old < 5.9f && DriveTaper::drive(n, c) >= DriveTaper::legacyDrive(old), where);
+        }
+        expectEquals(DriveTaper::migrateAmount(0.3f, c), 0.3f);
+        expectWithinAbsoluteError(DriveTaper::migrateAmount(100.0f, c), 100.0f, 1.0e-3f);
     }
 }
 

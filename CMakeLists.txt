@@ -158,6 +158,7 @@ set(PLUGIN_SOURCES
     Source/FactoryPresets.h
     Source/FilterCoeffs.h
     Source/ShapeFilter.h
+    Source/DriveTaper.h
     Source/SubGuardSplitter.cpp
     Source/SubGuardSplitter.h
     Source/LegacyInputFilter.h

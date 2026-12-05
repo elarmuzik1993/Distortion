@@ -1463,6 +1463,14 @@ public:
     void runTest() override;
 };
 
+/** DriveTaper.h: Distortion Amount's normal-mode taper, fade-in, voicing and migration. */
+class DriveTaperTests : public juce::UnitTest
+{
+public:
+    DriveTaperTests() : UnitTest("Drive Taper", TestCategories::DSP) {}
+    void runTest() override;
+};
+
 // DistortionMeasure's analysis (Source/Tools/Measure.h): the bin split on known signals.
 class MeasureAnalysisTests : public juce::UnitTest
 {
@@ -1551,6 +1559,7 @@ inline void registerAllTests()
     static MeasureAnalysisTests measureAnalysisTests;
     static AutoGainLevelTests autoGainLevelTests;
     static ClipPolarityTests clipPolarityTests;
+    static DriveTaperTests driveTaperTests;
 }
 
 #endif // JUCE_DEBUG
