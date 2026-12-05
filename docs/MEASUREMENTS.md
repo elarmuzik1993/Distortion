@@ -234,6 +234,9 @@ Listening: the renders (`build-rel/saturn_compare/audio/`, not committed) are na
   whether Diode's top end is character or a fault.
 - Decide the fixes: the drive taper at the bottom of the knob, ADAA or 8x for Brutal Fuzz /
   Diode / Tape (Saturn's numbers say both are reachable).
+- Next measurement: the low end. Tones at 40, 50, 60, 80, 100, 125, 160, 200 and 250 Hz
+  (`DistortionMeasure --test drive --freq <Hz>`), Sub Guard off and at 60 / 100 / 150 Hz,
+  then the same tones against Saturn.
 - Not yet run against Saturn: bass DI (Sledge's main material, with Sub Guard on), other
   pairings (Saturn's amp styles), and Saturn's own High Quality settings.
 - Not yet measured: intermodulation and Sub Guard on bass, transients and crest factor,

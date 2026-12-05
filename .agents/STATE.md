@@ -11,18 +11,18 @@
 - `verify.sh` passes 2026-12-05 (Windows). Report backend (`supabase/`) live since 2026-11-30.
 
 ## Next
-1. Owner: listen to the auto-gain change (drums / bass peaking over -12 dBFS), then merge
-   `feat/measure-harness` (rebased on `main` 2026-12-05).
-2. Owner, in a host: open Report a Bug; Send stays off until you type, then shows Sending..., then
-   Sent or "saved for the next launch"; closing the plugin window closes it.
-3. Owner: listen to the Saturn renders (`build-rel/saturn_compare/audio/`); decide from
+1. Measure the low end: tones at 40, 50, 60, 80, 100, 125, 160, 200, 250 Hz, `DistortionMeasure
+   --test drive --freq <Hz>` (Release), Sub Guard off and `--subguard 60/100/150`; then vs Saturn
+   (give `compare_saturn.py` a `--freqs` option). Write it up in `docs/MEASUREMENTS.md`.
+2. Owner: listen to the auto-gain change (drums / bass over -12 dBFS), then merge the branch.
+3. Owner, in a host: Report a Bug: Send off until you type; Sending..., then Sent or "saved".
+4. Owner: listen to the Saturn renders (`build-rel/saturn_compare/audio/`); decide from
    `docs/MEASUREMENTS.md`: Tube's 2nd harmonic, the tamer vs touch, a gentler drive taper, ADAA or
    8x for Brutal Fuzz / Diode / Tape (Saturn aliases 10-30 dB less). Bass DI vs Saturn not run.
-4. Owner: click the Randomize strip in a host (back / forward, Mutate, profile reload on back, a
-   failed load). Decide if loading a preset should start a fresh history.
-5. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
+5. Owner: try Randomize in a host (back / forward, Mutate, failed load); should a preset reset history?
+6. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
    on `main` keeping its STATE.md, verify, PR; commit CI `bench-instructions` as the baseline JSON).
-6. Owner: `Backend` health run (2026-12-07 07:17 UTC), delete `setup-test` rows; listening (CLIP /
+7. Owner: `Backend` health run (2026-12-07 07:17 UTC), delete `setup-test` rows; listening (CLIP /
    NAM flip, EXTREME +9 dB, EQ end dots, Sub Guard 100-150 Hz); Release host pass (upgrades, Logic
    AU, ASIO); website: GPL source, checksums, the guide.
 
