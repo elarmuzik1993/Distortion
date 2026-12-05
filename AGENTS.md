@@ -260,6 +260,6 @@ Cracked-glass / diamond-plate artwork behind the editor. `Resources/ui_texture.p
 - `Resources/`: embedded binary data — `ui_texture.png` / `ui_texture_extreme.png` (see "UI Texture" below), logo, Orbitron fonts.
 - `installer/`: Inno Setup script (Windows), `macos/` (pkg build), `linux/` (install.sh, uninstall.sh and README.txt shipped in the tarball).
 - `library/`: Shared utility code.
-- `scripts/`: Python fix scripts and build utilities.
+- `scripts/`: Python fix scripts and build utilities; `compare_saturn.py` (Sledge vs FabFilter Saturn 2 through pedalboard, drive matched by THD; `sledge_state.py` strips a recalled NAM profile from a host state; results in `docs/MEASUREMENTS.md`).
 - `docs/`: the user guide (`USER_GUIDE.md`, plain-language reference for every control; keep it in step with UI changes), `PRIVACY.md`, design reviews.
 - `RELEASE_CHECKLIST.md`: gated Definition-of-Done for cutting a release.

@@ -3,13 +3,11 @@
 ## Now
 - v2.5.0 released 2026-11-25 (tag `v2.5.0`, notes = CHANGELOG v2.5). CI builds Windows, Linux and
   macOS (`macos-15`, JUCE 7.0.12 patched by `cmake/PatchJuce.cmake`; ad-hoc signed, no Developer ID).
-- Unreleased (CHANGELOG): Smooth Tone label, app icon, Randomize picks NAM profiles, history and
-  Mutate, EQ shapes, 24-32% less CPU (bit-identical), failed profile loads fixed, the bug-report
-  fixes (16 KB fit, 400 / 413 dropped, auto report at the first bad block, Sending / Sent / Saved),
-  and auto-gain matching the input level (its reference precedes the transient tamer, so hot input
-  no longer drops 3-5 dB when drive passes 0.5%; goldens regenerated for it).
-- `DistortionMeasure` measures Sledge directly (aliasing, drive curve; `docs/MEASUREMENTS.md`,
-  CSVs in `docs/measurements/`). The analysis (`Source/Tools/Measure.h`) is plugin-independent.
+- Unreleased (CHANGELOG): Smooth Tone label, app icon, Randomize NAM / history / Mutate, EQ shapes,
+  24-32% less CPU, failed profile loads fixed, bug-report fixes, and auto-gain matching the input
+  (reference before the tamer: hot input no longer drops 3-5 dB at drive 0.5%; goldens regenerated).
+- Measurements (`docs/MEASUREMENTS.md`): `DistortionMeasure` (aliasing, drive curve) and
+  `scripts/compare_saturn.py` (vs Saturn 2 on guitar DI, drive matched by THD; Windows PC).
 - `verify.sh` passes 2026-12-05 (Windows). Report backend (`supabase/`) live since 2026-11-30.
 
 ## Next
@@ -17,16 +15,14 @@
    `feat/measure-harness` (rebased on `main` 2026-12-05).
 2. Owner, in a host: open Report a Bug; Send stays off until you type, then shows Sending..., then
    Sent or "saved for the next launch"; closing the plugin window closes it.
-3. Owner, local (Saturn 2 runs on the Mac only): a host tool on `Measure.h` that loads any
-   VST3/AU by path and sets params by name; match drive by THD at 1 kHz, not knob position; add
-   per-harmonic levels to `ToneAnalysis`. Check it on Sledge's own VST3 against `DistortionMeasure`.
-4. Decide from `docs/MEASUREMENTS.md`: a gentler drive taper (0.5% already distorts, +6..16 dB with
-   auto-gain off); ADAA or 8x for Brutal Fuzz / Diode / Tape (audible aliasing at 4x).
-5. Owner: click the Randomize strip in a host (back / forward, Mutate, profile reload on back, a
+3. Owner: listen to the Saturn renders (`build-rel/saturn_compare/audio/`); decide from
+   `docs/MEASUREMENTS.md`: Tube's 2nd harmonic, the tamer vs touch, a gentler drive taper, ADAA or
+   8x for Brutal Fuzz / Diode / Tape (Saturn aliases 10-30 dB less). Bass DI vs Saturn not run.
+4. Owner: click the Randomize strip in a host (back / forward, Mutate, profile reload on back, a
    failed load). Decide if loading a preset should start a fresh history.
-6. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
+5. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
    on `main` keeping its STATE.md, verify, PR; commit CI `bench-instructions` as the baseline JSON).
-7. Owner: `Backend` health run (2026-12-07 07:17 UTC), delete `setup-test` rows; listening (CLIP /
+6. Owner: `Backend` health run (2026-12-07 07:17 UTC), delete `setup-test` rows; listening (CLIP /
    NAM flip, EXTREME +9 dB, EQ end dots, Sub Guard 100-150 Hz); Release host pass (upgrades, Logic
    AU, ASIO); website: GPL source, checksums, the guide.
 
