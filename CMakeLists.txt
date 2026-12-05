@@ -158,6 +158,7 @@ set(PLUGIN_SOURCES
     Source/FactoryPresets.h
     Source/FilterCoeffs.h
     Source/ShapeFilter.h
+    Source/DriveTaper.h
     Source/SubGuardSplitter.cpp
     Source/SubGuardSplitter.h
     Source/LegacyInputFilter.h
@@ -577,6 +578,59 @@ target_compile_definitions(DistortionSoak
 )
 
 target_link_libraries(DistortionSoak
+    PRIVATE
+        DistortionData
+        nam_core
+        juce::juce_audio_basics
+        juce::juce_audio_devices
+        juce::juce_audio_formats
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+        juce::juce_core
+        juce::juce_data_structures
+        juce::juce_dsp
+        juce::juce_events
+        juce::juce_graphics
+        juce::juce_gui_basics
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+# ============================================================================
+# Measurement Harness (Console Application)
+# Objective measurements (aliasing, drive curve) of the real PluginProcessor.
+# See Source/Tools/MeasureHarness.cpp; the analysis is Source/Tools/Measure.h.
+# ============================================================================
+juce_add_console_app(DistortionMeasure
+    COMPANY_NAME "Monolit Beatz"
+    BUNDLE_ID "com.monolitbeatz.MonolitDistortionMeasure"
+    PRODUCT_NAME "DistortionMeasure"
+)
+
+target_sources(DistortionMeasure PRIVATE
+    ${PLUGIN_SOURCES}
+    Source/Tools/MeasureHarness.cpp
+)
+distortion_use_git_version(DistortionMeasure)
+
+juce_generate_juce_header(DistortionMeasure)
+
+target_compile_definitions(DistortionMeasure
+    PRIVATE
+        JucePlugin_Name="Distortion"
+        JucePlugin_IsSynth=0
+        JucePlugin_WantsMidiInput=0
+        JucePlugin_ProducesMidiOutput=0
+        JucePlugin_IsMidiEffect=0
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_STRICT_REFCOUNTEDPOINTER=1
+        JUCE_STANDALONE_APPLICATION=1
+)
+
+target_link_libraries(DistortionMeasure
     PRIVATE
         DistortionData
         nam_core

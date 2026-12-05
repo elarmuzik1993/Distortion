@@ -1446,6 +1446,56 @@ public:
     void runTest() override;
 };
 
+// Auto-gain holds the input's level: its reference is taken before the transient tamer.
+class AutoGainLevelTests : public juce::UnitTest
+{
+public:
+    AutoGainLevelTests() : UnitTest("Auto-Gain Level", TestCategories::DSP) {}
+    void runTest() override;
+};
+
+// Every clip type's wet path keeps the input's polarity, so the dry paths it is summed
+// with (global Mix, Distortion Mix, Sub Guard's clean low band) add to it, not cancel it.
+class ClipPolarityTests : public juce::UnitTest
+{
+public:
+    ClipPolarityTests() : UnitTest("Clip Polarity", TestCategories::DSP) {}
+    void runTest() override;
+};
+
+/** DriveTaper.h: Distortion Amount's normal-mode taper, fade-in, voicing and migration. */
+class DriveTaperTests : public juce::UnitTest
+{
+public:
+    DriveTaperTests() : UnitTest("Drive Taper", TestCategories::DSP) {}
+    void runTest() override;
+};
+
+/** applyStudioDistortion's gentle voicing: Tube, Diode and Bit Crusher curves that follow the knob. */
+class GentleCurveTests : public juce::UnitTest
+{
+public:
+    GentleCurveTests() : UnitTest("Gentle Curves", TestCategories::DSP) {}
+    void runTest() override;
+};
+
+/** Distortion Amount in the processor, normal mode: clean at the bottom, a gentle build-up
+    to today's 100%, no cliff, and old sessions and presets keeping their drive. */
+class GentleDriveTests : public juce::UnitTest
+{
+public:
+    GentleDriveTests() : UnitTest("Gentle Drive", TestCategories::DSP) {}
+    void runTest() override;
+};
+
+// DistortionMeasure's analysis (Source/Tools/Measure.h): the bin split on known signals.
+class MeasureAnalysisTests : public juce::UnitTest
+{
+public:
+    MeasureAnalysisTests() : UnitTest("Measure Analysis", TestCategories::DSP) {}
+    void runTest() override;
+};
+
 // Randomize: the roll (locks, ranges, engines), EQ shapes, Mutate and the history.
 class RandomizeTests : public juce::UnitTest
 {
@@ -1523,6 +1573,12 @@ inline void registerAllTests()
     static ProfileCardAnimationTests profileCardAnimationTests;
     static XYPadFeedbackTests xyPadFeedbackTests;
     static RandomizeTests randomizeTests;
+    static MeasureAnalysisTests measureAnalysisTests;
+    static AutoGainLevelTests autoGainLevelTests;
+    static ClipPolarityTests clipPolarityTests;
+    static DriveTaperTests driveTaperTests;
+    static GentleCurveTests gentleCurveTests;
+    static GentleDriveTests gentleDriveTests;
 }
 
 #endif // JUCE_DEBUG

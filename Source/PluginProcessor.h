@@ -13,6 +13,7 @@
 #include <JuceHeader.h>
 #include <juce_dsp/juce_dsp.h>
 #include "ShapeFilter.h"
+#include "DriveTaper.h"
 #include "GraphicEqCurve.h"
 #include "SubGuardSplitter.h"
 #include "LinearRamp.h"
@@ -80,6 +81,10 @@ namespace DSPConstants
     constexpr float PRE_COMP_ATTACK_TIME_S = 0.001f;         // 1ms attack (catches transients)
     constexpr float PRE_COMP_RELEASE_TIME_S = 0.050f;        // 50ms release (preserves punch)
     constexpr float PRE_COMP_THRESHOLD_DB = -12.0f;          // -12dB threshold
+    // Tone filter: at or above this the output takes the unfiltered signal ("open");
+    // while the cutoff glides its coefficients are rewritten every TONE_SUBBLOCK samples.
+    constexpr float  TONE_OPEN_HZ  = 19500.0f;
+    constexpr size_t TONE_SUBBLOCK = 32;
     // EXTREME: drive +9 dB (x2.818), clip types and profiles alike. Was +12 dB (x4)
     // until a listening pass found it too hot.
     constexpr float EXTREME_DRIVE_DB = 9.0f;
@@ -204,6 +209,8 @@ class PluginProcessor : public juce::AudioProcessor,
     friend class NamProfileTests;
     friend class ProfileLibraryTests;
     friend class ShapeProcessorTests;
+    friend class GentleCurveTests;
+    friend class GentleDriveTests;
 #endif
 
 public:
@@ -278,7 +285,9 @@ public:
     // step in migrateState(). State saved before this stamp existed carries no
     // attribute and is treated as version 0 (the bare/legacy format).
     static constexpr const char* stateVersionAttribute = "stateVersion";
-    static constexpr int currentStateVersion = 4;
+    // 5: Distortion Amount on the per-clip taper (DriveTaper.h); older knob positions are
+    //    moved to the one that gives their old drive.
+    static constexpr int currentStateVersion = 5;
 
     // Reads the schema version from a freshly-restored state element and applies
     // any migrations needed to bring the live parameter tree up to
@@ -466,13 +475,16 @@ private:
     SubGuardSplitter subGuardSplitter;
 
     // Post-distortion tone filter (oversampled rate)
-    juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
-        juce::dsp::IIR::Coefficients<float>> toneFilter;
+    using ToneFilter = juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
+        juce::dsp::IIR::Coefficients<float>>;
+    ToneFilter toneFilter;
+    // Runs filter over block with this block's glide and open/filtered crossfade
+    // (pb_tone*), rewriting its coefficients every TONE_SUBBLOCK samples while gliding.
+    void runToneFilter(ToneFilter& filter, float& lastHz, juce::dsp::AudioBlock<float> block);
 
     // Phase-matching mirror of toneFilter applied to the Sub Guard low branch
     // before recombine, so both bands share the same magnitude/phase response.
-    juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
-        juce::dsp::IIR::Coefficients<float>> toneFilterLow;
+    ToneFilter toneFilterLow;
 
     // Clean Boost pre-emphasis (high-shelf boost) before distortion and the
     // complementary de-emphasis (high-shelf cut) after. Coefficients mutate
@@ -712,7 +724,21 @@ private:
 
     // Cached filter parameters to avoid unnecessary coefficient updates
     float lastHighPassFreq = -1.0f;
-    float lastToneFreq = -1.0f;
+    float lastToneFreq = -1.0f;      // cutoff last written into toneFilter (Hz); < 0 reseeds
+    float lastToneLowFreq = -1.0f;   // the same for toneFilterLow
+    // The tone filter glides: log2 of its cutoff ramps across each block (coefficients
+    // rewritten every TONE_SUBBLOCK samples), and toneWet (0 open / dry, 1 filtered)
+    // crossfades across the block in which Tone crosses the open point, so an LFO or a
+    // knob move never steps the cutoff or switches the filter. The filter always runs,
+    // into toneScratch while open, so it never resumes from stale memory.
+    float toneLog = 14.2877f;   // log2 of the cutoff where the last block ended
+    float toneWet = 0.0f;
+    // This block's glide (log2 Hz from pb_toneLogStart by pb_toneLogStep per sample), its
+    // target, the oversampled rate and the crossfade, shared by toneFilter and its mirror.
+    float pb_toneLogStart = 14.2877f, pb_toneLogStep = 0.0f, pb_toneTargetHz = 20000.0f;
+    double pb_toneSampleRate = 44100.0;
+    float pb_toneWetStart = 0.0f, pb_toneWetEnd = 0.0f;
+    juce::AudioBuffer<float> toneScratch;
     double lastSampleRate = 0.0;  // Track sample rate changes
     double lastOversampledSampleRate = 0.0;  // Track oversampled rate for distortion filters
 
@@ -722,6 +748,16 @@ private:
     LinearRamp<float> driveRamp     { 1.0f };
     LinearRamp<float> distMixRamp   { 1.0f };
     LinearRamp<float> extremePushRamp { 1.0f };   // profile mode's EXTREME, ramped like the drive
+    // Distortion Amount (0..100) and EXTREME (0 off, 1 on), ramped like the drive, so the
+    // normal-mode fade, the tamer's share and the curves' voicing glide sample by sample.
+    LinearRamp<float> amountRamp  { 0.0f };
+    LinearRamp<float> extremeRamp { 0.0f };
+    // Drive / bit steps without a pow per sample. Shared, not per instance: tests keep
+    // several processors on the stack, and 3 KB more each overflowed a Debug stack.
+    static inline const DriveTaper::Table driveTable {};
+    // Bit Crusher's steps for the last amount seen (audio thread only).
+    float bitStepsAmount = -1.0f;
+    float bitStepsValue  = DSPConstants::BIT_CRUSH_STEPS;
 
     juce::AudioBuffer<float> scopeBuffer;
     juce::AbstractFifo scopeFifo;
@@ -769,7 +805,7 @@ private:
     void applyInputFilter(juce::dsp::AudioBlock<float>& block);  // base-rate multimode filter
     bool isInputFilterActive() const;                            // true when not transparent
     void applyPreCompression(juce::dsp::AudioBlock<float> block);
-    // Sub Guard split plus the drive input's chain (tamer, auto-gain reference, Clean Boost,
+    // Sub Guard split plus the drive input's chain (auto-gain reference, tamer, Clean Boost,
     // drive). Returns false to abort processBlock (band buffer overflow while audible).
     bool applySubGuardSplit();
     // Per-sample distortion: harmonic-density envelope + studio distortion + wet/dry mix.
@@ -777,12 +813,14 @@ private:
     // All per-sample params are explicit so the caller controls ramp advancement.
     float applyDistortionStage(float inputSample, int channel,
                                float currentGain, float sampleDrive,
-                               float sampleMixAmount, float sampleDistortionParam);
+                               float sampleMixAmount, float sampleDistortionParam,
+                               float sampleExtreme);
     // Per-sample input gain, drive, mix and distortion amount, including LFO
     // modulation (which advances lfoPhase). Shared by every distortion loop so
     // they all modulate identically.
     // push: the EXTREME gain on a profile's input (1, or EXTREME_DRIVE_MULT).
-    struct SampleControls { float gain, drive, mix, distortionParam, push; };
+    // extreme: EXTREME's weight, 0 off .. 1 on, gliding across the block it toggles in.
+    struct SampleControls { float gain, drive, mix, distortionParam, push, extreme; };
     SampleControls advanceSampleControls(float lfoPhaseIncrement) noexcept;
     // Runs the active NAM profile over the given channel buffers in place of the
     // built-in clip type. Returns false (touching nothing) when no profile can
@@ -820,7 +858,10 @@ private:
     GraphicEqCurve::Bands eqDrawing() const noexcept;
 
     // Helper methods for studio distortion DSP
-    float applyStudioDistortion(float x, float gain, float drive, int clipType, float harmonicScale, int channel = 0);
+    // voicing: the curve settings that follow the knob in normal mode (DriveTaper.h); the
+    // default is today's curves, which EXTREME keeps.
+    float applyStudioDistortion(float x, float gain, float drive, int clipType, float harmonicScale, int channel = 0,
+                                const DriveTaper::Voicing& voicing = {});
     void updateSampleRateDependentCoefficients(double sampleRate);
     float generateLFOWaveform(float phase, int waveformType);  // Generate LFO waveforms
     void resetDSPState();  // Thread-safe DSP state reset (called from audio thread)

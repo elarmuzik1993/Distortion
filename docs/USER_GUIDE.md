@@ -15,7 +15,7 @@ Not installed yet? See [INSTALL.md](../INSTALL.md).
    starting points for low end, *Warm Tube* and *Vintage Tape* for gentle colour, *Hard
    Clip* and *EXTREME* for heavy sounds.
 3. **Turn Distortion Amount** (the big knob in the middle) until you like the grit. A fresh
-   instance starts at 20%, so it already does something.
+   instance starts at 20%, a light warmth; most of the grit is in the upper half.
 4. **Set Sub Guard** if the bass gets muddy: it keeps everything below its frequency clean.
 5. **Use Dist Mix** to blend clean signal back in, and **Output Gain** to match the level.
 
@@ -31,7 +31,7 @@ Auto Gain is on by default, so turning the drive up does not make the track much
 | **Input Gain** | How hard the signal hits the distortion. The centre is unchanged; fully right adds 9 dB, fully left turns it down to silence. |
 | **Shape** | One-knob voicing. Left (Bark) pushes the mids for a forward, aggressive sound; centre (Flat) does nothing; right (Scoop) cuts the mids and brightens the top. Double-click to reset to Flat. |
 | **Dist Mix** | Blend of distorted and clean signal inside the distortion stage. 100% is fully distorted; lower it for parallel distortion that keeps the original punch. |
-| **Distortion Amount** | How much distortion. Below 0.5% (with the compressor off) the distortion is skipped entirely and the sound passes through clean. |
+| **Distortion Amount** | How much distortion. It starts clean: the first 10% fades the distortion in, and from there it builds up steadily, with the top of the knob the heaviest. Below 0.5% (with the compressor off) the distortion is skipped entirely and the sound passes through clean. EXTREME pushes the whole range much harder. |
 | **Tone** | Smooths the top end of the distortion, from 2 kHz (dark) to 20 kHz (fully open). |
 | **Wave Mix** | Blends in an extra waveshaper for more harmonic density. 0% leaves it out. |
 | **Output Gain** | Final level, ±9 dB. The centre is unchanged. |

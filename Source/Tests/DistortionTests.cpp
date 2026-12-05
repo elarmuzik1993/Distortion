@@ -10,7 +10,9 @@
 #include "../RandomizeHistory.h"
 #include "../RTAllocationGuard.h"
 #include "../ShapeFilter.h"
+#include "../DriveTaper.h"
 #include "../GraphicEqCurve.h"
+#include "../Tools/Measure.h"
 #include <atomic>
 #include <set>
 #include <iostream>
@@ -1372,6 +1374,73 @@ void LFODestinationTests::runTest()
 
     beginTest("Destination 4: Output gain modulation");
     testDestination(4, "outputGain", 50.0f);
+
+    beginTest("A fast LFO on Tone does not click");
+    {
+        // Biggest sample-to-sample step of a 100 Hz sine at -18 dBFS through Brutal Fuzz
+        // (30%), skipping the first 0.25 s. A filter sweep only removes highs, so a clean
+        // one never steps further than the open filter does with the LFO off.
+        constexpr double sr = 44100.0;
+        constexpr int block = 512;
+        auto biggestStep = [&](float tone, bool lfo, float depth = 100.0f, float subGuard = 0.0f)
+        {
+            PluginProcessor p;
+            p.seedNoiseForTesting(1);
+            p.setRateAndBufferSizeDetails(sr, block);
+            TestUtilities::setParameter(p.parameters, "subGuardFreq", subGuard);
+            TestUtilities::setParameter(p.parameters, "clipType", 0.0f);
+            TestUtilities::setParameter(p.parameters, "distortionAmount", 30.0f);
+            TestUtilities::setParameter(p.parameters, "tone", tone);
+            TestUtilities::setParameter(p.parameters, "lfoEnabled", lfo ? 1.0f : 0.0f);
+            TestUtilities::setParameter(p.parameters, "lfoDestination", 1.0f);
+            TestUtilities::setParameter(p.parameters, "lfoWaveform", 0.0f);
+            TestUtilities::setParameter(p.parameters, "lfoRate", 15.0f);
+            TestUtilities::setParameter(p.parameters, "lfoDepth", depth);
+            p.prepareToPlay(sr, block);
+            const int len = static_cast<int>(sr * 2);
+            const double amp = std::pow(10.0, -18.0 / 20.0);
+            juce::AudioBuffer<float> buf(2, block);
+            juce::MidiBuffer midi;
+            float prev = 0.0f, worst = 0.0f;
+            for (int start = 0; start < len; start += block)
+            {
+                for (int n = 0; n < block; ++n)
+                {
+                    const float s = static_cast<float>(amp * std::sin(juce::MathConstants<double>::twoPi * 100.0
+                                                                      * (start + n) / sr));
+                    buf.setSample(0, n, s);
+                    buf.setSample(1, n, s);
+                }
+                p.processBlock(buf, midi);
+                for (int n = 0; n < block; ++n)
+                {
+                    const float y = buf.getSample(0, n);
+                    if (start + n > sr / 4)
+                        worst = std::max(worst, std::abs(y - prev));
+                    prev = y;
+                }
+            }
+            return worst;
+        };
+        const float open = biggestStep(20000.0f, false);
+        for (float tone : { 20000.0f, 6000.0f })
+        {
+            const float step = biggestStep(tone, true);
+            expect(step < open * 1.15f + 0.0005f, "Tone " + juce::String(tone) + ": biggest step "
+                   + juce::String(step, 5) + ", open filter " + juce::String(open, 5));
+        }
+        // 2-8 kHz: never reaches the 19.5 kHz point where the filter used to switch off.
+        const float inside = biggestStep(4000.0f, true, 50.0f);
+        expect(inside < open * 1.15f + 0.0005f, "Tone 4000 at half depth: biggest step "
+               + juce::String(inside, 5) + ", open filter " + juce::String(open, 5));
+        // Sub Guard on: its clean low band carries a copy of the tone filter too.
+        const float openSg = biggestStep(20000.0f, false, 100.0f, 100.0f);
+        const float sweptSg = biggestStep(20000.0f, true, 100.0f, 100.0f);
+        expect(sweptSg < openSg * 1.15f + 0.0005f, "Sub Guard 100 Hz: biggest step "
+               + juce::String(sweptSg, 5) + ", open filter " + juce::String(openSg, 5));
+        logMessage("Tone LFO steps: open " + juce::String(open, 5) + ", inside " + juce::String(inside, 5)
+                   + ", Sub Guard open " + juce::String(openSg, 5) + " / swept " + juce::String(sweptSg, 5));
+    }
 
     beginTest("Extreme depth doesn't cause NaN on any destination");
     {
@@ -3370,6 +3439,12 @@ namespace
         const char* name;
         ParamList overrides;
         double toleranceDb = kGoldenToleranceDb;
+        // A quantiser (Bit Crusher) turns the tiny differences between compilers into
+        // rare one-step flips: a sample on a level's edge lands on the other side. Such
+        // a case may have up to flipFraction of its samples over toleranceDb, none over
+        // flipLimitDb. A knob change moves every sample, so it still fails.
+        double flipFraction = 0.0;
+        double flipLimitDb  = 0.0;
     };
 
     std::vector<GoldenCase> goldenCases()
@@ -3377,7 +3452,9 @@ namespace
         return {
             { "clip_brutal_fuzz", { { "clipType", 0.0f } } },
             { "clip_tube",        { { "clipType", 1.0f } } },
-            { "clip_bit_crusher", { { "clipType", 2.0f } } },
+            // One step of its quantiser measured -60 to -68 dBFS at the output; a 1e-6 nudge
+            // to the input (about another compiler's rounding) flipped 25 of 44,100 samples.
+            { "clip_bit_crusher", { { "clipType", 2.0f } }, kGoldenToleranceDb, 0.005, -45.0 },
             { "clip_tape",        { { "clipType", 3.0f } } },
             { "clip_transformer", { { "clipType", 4.0f } } },
             { "clip_diode",       { { "clipType", 5.0f } } },
@@ -3547,8 +3624,11 @@ void GoldenAudioTests::runTest()
             continue;
         }
 
-        double maxErr = 0.0;
-        int maxCh = 0, maxIdx = 0;
+        // The largest error, and the samples over the limit ("flips"): a case with a
+        // quantiser may have a few, each at most flipLimitDb (see GoldenCase).
+        const double limit = juce::Decibels::decibelsToGain(c.toleranceDb, -1000.0);
+        double maxErr = 0.0, maxInlier = 0.0;
+        int maxCh = 0, maxIdx = 0, flips = 0;
         for (int ch = 0; ch < rendered.getNumChannels(); ++ch)
         {
             const auto* a = rendered.getReadPointer(ch);
@@ -3557,15 +3637,22 @@ void GoldenAudioTests::runTest()
             {
                 const double e = std::abs(static_cast<double>(a[i]) - static_cast<double>(b[i]));
                 if (e > maxErr) { maxErr = e; maxCh = ch; maxIdx = i; }
+                if (e > limit) ++flips; else maxInlier = std::max(maxInlier, e);
             }
         }
+        const int total = rendered.getNumChannels() * rendered.getNumSamples();
+        const int allowedFlips = static_cast<int>(c.flipFraction * total);
 
         const auto where = " (channel " + juce::String(maxCh) + ", sample " + juce::String(maxIdx) + ")";
-        logMessage(juce::String(c.name) + ": max error " + goldenDbText(maxErr) + where);
-        expect(maxErr <= juce::Decibels::decibelsToGain(c.toleranceDb, -1000.0),
-               juce::String("Golden '") + c.name + "' differs from its reference: max error "
-               + goldenDbText(maxErr) + where + ", limit " + juce::String(c.toleranceDb, 0)
-               + " dBFS. If the sound change is intended, regenerate with "
+        logMessage(juce::String(c.name) + ": max error " + goldenDbText(maxErr) + where + ", "
+                   + juce::String(flips) + " of " + juce::String(total) + " samples over "
+                   + juce::String(c.toleranceDb, 0) + " dBFS, the rest within " + goldenDbText(maxInlier));
+        const bool ok = flips <= allowedFlips
+                     && (flips == 0 || maxErr <= juce::Decibels::decibelsToGain(c.flipLimitDb, -1000.0));
+        expect(ok, juce::String("Golden '") + c.name + "' differs from its reference: max error "
+               + goldenDbText(maxErr) + where + ", " + juce::String(flips) + " samples over the "
+               + juce::String(c.toleranceDb, 0) + " dBFS limit (" + juce::String(allowedFlips)
+               + " allowed). If the sound change is intended, regenerate with "
                  "DISTORTION_GOLDEN_GENERATE=1 and say why in the PR.");
     }
 }
@@ -5808,7 +5895,9 @@ void ProcessBlockDecompTest::runTest()
     {
         p.setRateAndBufferSizeDetails(48000.0, 512);
         p.prepareToPlay(48000.0, 512);
-        TestUtilities::setParameter(p.parameters, "distortionAmount", 0.5f);
+        // 10%: the clip is fully wet there (it fades in from the dry signal at 0.5%), so
+        // its seeded noise reaches the output.
+        TestUtilities::setParameter(p.parameters, "distortionAmount", 10.0f);
         TestUtilities::setParameter(p.parameters, "compEnabled",       1.0f);
         TestUtilities::setParameter(p.parameters, "subGuardFreq",      0.4f);
         TestUtilities::setParameter(p.parameters, "lfoEnabled",        1.0f);
@@ -10608,6 +10697,778 @@ void RandomizeTests::runTest()
         still.goBack(snap(0.5f));
         still.record(snap(0.4f), snap(0.4f));
         expect(still.size() == 2 && still.position() == 0 && still.canGoForward(), "and keeps what's ahead");
+    }
+}
+
+//==============================================================================
+void MeasureAnalysisTests::runTest()
+{
+    constexpr int N = 8192;
+    constexpr double sr = 44100.0;
+    const double twoPi = juce::MathConstants<double>::twoPi;
+
+    // A sum of exact-bin sines: { bin, amplitude }.
+    auto make = [&](std::initializer_list<std::pair<int, double>> parts)
+    {
+        std::vector<float> x(N, 0.0f);
+        for (int n = 0; n < N; ++n)
+        {
+            double v = 0.0;
+            for (auto& [b, a] : parts)
+                v += a * std::sin(twoPi * static_cast<double>((static_cast<long long>(b) * n) % N) / N);
+            x[static_cast<size_t>(n)] = static_cast<float>(v);
+        }
+        return x;
+    };
+
+    beginTest("coherentBin picks an odd bin next to the request");
+    {
+        for (double f : { 20.0, 1000.0, 7500.0, 15000.0, 22000.0 })
+        {
+            const int b = measure::coherentBin(f, sr, N);
+            expect(b % 2 == 1, "odd bin for " + juce::String(f));
+            expect(std::abs(measure::binFrequency(b, sr, N) - f) <= 1.5 * sr / N,
+                   "within one bin of " + juce::String(f));
+        }
+    }
+
+    beginTest("Within the folded orders, an odd bin's aliases never land on its harmonics");
+    {
+        for (int b : { 33, 187, 1487, 2787, 4095 })
+        {
+            std::set<int> harm;
+            for (long long k = 1; k * b < N / 2; ++k)
+                harm.insert(static_cast<int>(k * b));
+            const long long maxOrder = 16LL * N / b;   // analyseTone's default
+            bool clash = false;
+            for (long long k = 2; k <= maxOrder; ++k)
+                if (k * b >= N / 2 && harm.count(measure::foldedBin(k, b, N)) > 0)
+                    clash = true;
+            expect(! clash, "bin " + juce::String(b));
+        }
+    }
+
+    beginTest("A clean full-scale sine reads 0 dB with nothing else");
+    {
+        const int b = measure::coherentBin(1000.0, sr, N);
+        const auto x = make({ { b, 1.0 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.fundamentalDb, 0.0, 0.01);
+        expectWithinAbsoluteError(r.rmsDbfs, 0.0, 0.01);
+        expectWithinAbsoluteError(r.peakDbfs, 0.0, 0.01);
+        expect(r.thdDb < -100.0, "THD " + juce::String(r.thdDb));
+        expect(r.inharmonicDbc < -100.0, "inharmonic " + juce::String(r.inharmonicDbc));
+    }
+
+    beginTest("Harmonics count as THD, not aliasing");
+    {
+        const int b = measure::coherentBin(1000.0, sr, N);
+        const auto x = make({ { b, 0.5 }, { 3 * b, 0.05 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.thdPercent, 10.0, 0.01);
+        expectWithinAbsoluteError(r.thdDb, -20.0, 0.01);
+        expectWithinAbsoluteError(r.fundamentalDb, -6.0206, 0.01);
+        expect(r.aliasDbc < -100.0, "alias " + juce::String(r.aliasDbc));
+    }
+
+    beginTest("A folded harmonic counts as aliasing, at its folded frequency");
+    {
+        const int b = measure::coherentBin(15000.0, sr, N);
+        const int folded = measure::foldedBin(2, b, N);   // 30 kHz mirrored to ~14.1 kHz
+        expect(2 * b > N / 2, "the 2nd harmonic is above Nyquist");
+        const auto x = make({ { b, 0.5 }, { folded, 0.005 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.worstAliasDbc, -40.0, 0.01);
+        expectWithinAbsoluteError(r.aliasDbc, -40.0, 0.01);
+        expectWithinAbsoluteError(r.worstAliasHz, measure::binFrequency(folded, sr, N), 0.01);
+        expect(r.thdDb < -100.0, "no true harmonic below Nyquist at 15 kHz");
+        expect(r.noiseDbc < -100.0, "noise " + juce::String(r.noiseDbc));
+        expectWithinAbsoluteError(r.worstAudibleAliasDbc, -40.0, 0.01, "below the 15 kHz limit");
+
+        const auto high = measure::analyseTone(x.data(), N, b, sr, 16.0, 10000.0);
+        expectWithinAbsoluteError(high.worstAliasDbc, -40.0, 0.01);
+        expect(high.audibleAliasDbc < -100.0, "above a 10 kHz limit it is not audible");
+    }
+
+    beginTest("An unrelated tone counts as noise, not aliasing");
+    {
+        const int b = measure::coherentBin(1000.0, sr, N);
+        const int other = 1234;   // not a harmonic; as a fold it would be order 3682, past the 708 analysed
+        const auto x = make({ { b, 0.5 }, { other, 0.05 } });
+        const auto r = measure::analyseTone(x.data(), N, b, sr);
+        expectWithinAbsoluteError(r.noiseDbc, -20.0, 0.01);
+        expectWithinAbsoluteError(r.inharmonicDbc, -20.0, 0.01);
+        expect(r.aliasDbc < -100.0, "alias " + juce::String(r.aliasDbc));
+    }
+}
+
+//==============================================================================
+void AutoGainLevelTests::runTest()
+{
+    // Output RMS of a steady 1 kHz sine at the given peak level, auto-gain on, both mixes
+    // full, after a 1 s warm-up. Returned in dB relative to the input's RMS.
+    auto levelChange = [](float drive, int clipType, double inputDbfs)
+    {
+        constexpr double sr = 44100.0;
+        constexpr int block = 512;
+        PluginProcessor p;
+        p.seedNoiseForTesting(1);
+        p.setRateAndBufferSizeDetails(sr, block);
+        p.prepareToPlay(sr, block);
+        setParameter(p.parameters, "autoGainEnabled", 1.0f);
+        setParameter(p.parameters, "globalMix", 100.0f);
+        setParameter(p.parameters, "distMix", 100.0f);
+        setParameter(p.parameters, "clipType", static_cast<float>(clipType));
+        setParameter(p.parameters, "distortionAmount", drive);
+        p.prepareToPlay(sr, block);
+
+        const double amp = std::pow(10.0, inputDbfs / 20.0);
+        const double w = juce::MathConstants<double>::twoPi * 1000.0 / sr;
+        const int warm = static_cast<int>(sr), measured = static_cast<int>(sr / 2);
+        juce::AudioBuffer<float> buf(2, block);
+        juce::MidiBuffer midi;
+        double sumSq = 0.0;
+        for (int start = 0; start < warm + measured; start += block)
+        {
+            for (int n = 0; n < block; ++n)
+            {
+                const float s = static_cast<float>(amp * std::sin(w * (start + n)));
+                buf.setSample(0, n, s);
+                buf.setSample(1, n, s);
+            }
+            p.processBlock(buf, midi);
+            for (int n = 0; n < block; ++n)
+                if (start + n >= warm && start + n < warm + measured)
+                    sumSq += static_cast<double>(buf.getSample(0, n)) * buf.getSample(0, n);
+        }
+        const double rms = std::sqrt(sumSq / measured);
+        return 20.0 * std::log10(rms / (amp / std::sqrt(2.0)));
+    };
+
+    beginTest("A hot input keeps its level when the drive engages (reference before the tamer)");
+    {
+        // -6 dBFS is 6 dB over the tamer's threshold. With the reference after the tamer
+        // this came out 3.2 dB quieter at 0.5% drive and stayed there.
+        const double bypass = levelChange(0.4f, 1, -6.0);
+        expectWithinAbsoluteError(bypass, 0.0, 0.05, "true bypass is unity");
+        for (float drive : { 0.6f, 10.0f, 50.0f, 100.0f })
+            for (int clip : { 0, 1, 3 })
+            {
+                const double d = levelChange(drive, clip, -6.0);
+                expectWithinAbsoluteError(d, 0.0, 0.5, "clip " + juce::String(clip) + " drive "
+                                          + juce::String(drive) + ": " + juce::String(d, 2) + " dB");
+            }
+    }
+
+    beginTest("A quiet input, under the tamer's threshold, keeps its level too");
+    {
+        for (float drive : { 0.6f, 50.0f })
+        {
+            const double d = levelChange(drive, 1, -24.0);
+            expectWithinAbsoluteError(d, 0.0, 0.5, "drive " + juce::String(drive) + ": "
+                                      + juce::String(d, 2) + " dB");
+        }
+    }
+}
+
+//==============================================================================
+void ClipPolarityTests::runTest()
+{
+    // Level of the fundamental of a steady ~100 Hz sine at -12 dBFS, drive 20, relative
+    // to the input's, after a 0.5 s warm-up. A wet path in the wrong polarity cancels
+    // the dry signal it is summed with: the Decimator's fundamental fell 16 dB at global
+    // Mix 50% and up to 69 dB with Sub Guard at the tone's frequency.
+    auto fundamentalGain = [](int clipType, float globalMix, float subGuardHz)
+    {
+        constexpr double sr = 44100.0;
+        constexpr int block = 512, N = 16384;
+        PluginProcessor p;
+        p.seedNoiseForTesting(1);
+        p.setRateAndBufferSizeDetails(sr, block);
+        p.prepareToPlay(sr, block);
+        setParameter(p.parameters, "globalMix", globalMix);
+        setParameter(p.parameters, "distMix", 100.0f);
+        setParameter(p.parameters, "subGuardFreq", subGuardHz);
+        setParameter(p.parameters, "clipType", static_cast<float>(clipType));
+        setParameter(p.parameters, "distortionAmount", 20.0f);
+        p.prepareToPlay(sr, block);
+
+        const int bin = measure::coherentBin(100.0, sr, N);
+        const double amp = std::pow(10.0, -12.0 / 20.0);
+        const int warm = static_cast<int>(sr / 2);
+        std::vector<float> capture(static_cast<size_t>(N));
+        juce::AudioBuffer<float> buf(2, block);
+        juce::MidiBuffer midi;
+        for (int start = 0; start < warm + N; start += block)
+        {
+            for (int n = 0; n < block; ++n)
+            {
+                const long long idx = start + n;
+                const float s = static_cast<float>(amp * std::sin(juce::MathConstants<double>::twoPi
+                                                   * static_cast<double>((bin * idx) % N) / N));
+                buf.setSample(0, n, s);
+                buf.setSample(1, n, s);
+            }
+            p.processBlock(buf, midi);
+            for (int n = 0; n < block; ++n)
+            {
+                const int c = start + n - warm;
+                if (c >= 0 && c < N)
+                    capture[static_cast<size_t>(c)] = buf.getSample(0, n);
+            }
+        }
+        return measure::analyseTone(capture.data(), N, bin, sr).fundamentalDb + 12.0;
+    };
+
+    beginTest("Global Mix 50% keeps every clip type's fundamental");
+    for (int clip = 0; clip < 7; ++clip)
+    {
+        const double g = fundamentalGain(clip, 50.0f, 0.0f);
+        expect(g > -3.0, "clip " + juce::String(clip) + ": " + juce::String(g, 1) + " dB");
+    }
+
+    beginTest("Sub Guard at the tone's frequency keeps every clip type's fundamental");
+    for (int clip = 0; clip < 7; ++clip)
+    {
+        const double g = fundamentalGain(clip, 100.0f, 100.0f);
+        expect(g > -3.0, "clip " + juce::String(clip) + ": " + juce::String(g, 1) + " dB");
+    }
+}
+
+void DriveTaperTests::runTest()
+{
+    using namespace DSPConstants;
+    auto dB = [](float g) { return 20.0f * std::log10(g); };
+
+    beginTest("Top is today's 100%");
+    for (int c = 0; c < 7; ++c)
+        expectWithinAbsoluteError(DriveTaper::drive(100.0f, c), 4.0f, 1.0e-4f, "clip " + juce::String(c));
+    expectEquals(DriveTaper::legacyDrive(0.0f), 1.0f);
+    expectWithinAbsoluteError(DriveTaper::legacyDrive(100.0f), 4.0f, 1.0e-6f);
+
+    beginTest("Floor per clip");
+    for (int c = 0; c < 7; ++c)
+        expectWithinAbsoluteError(dB(DriveTaper::drive(0.0f, c)), DRIVE_FLOOR_DB[c], 1.0e-3f,
+                                  "clip " + juce::String(c));
+
+    beginTest("Monotonic");
+    for (int c = 0; c < 7; ++c)
+        for (float a = 0.0f; a < 100.0f; a += 0.5f)
+            expect(DriveTaper::drive(a + 0.5f, c) > DriveTaper::drive(a, c),
+                   "clip " + juce::String(c) + " at " + juce::String(a));
+
+    beginTest("Makeup");
+    expectEquals(DriveTaper::makeup(0.25f), 4.0f);
+    expectEquals(DriveTaper::makeup(1.0f), 1.0f);
+    expectEquals(DriveTaper::makeup(2.0f), 1.0f);
+
+    beginTest("Fade");
+    expectEquals(DriveTaper::wet(0.0f), 0.0f);
+    expectEquals(DriveTaper::wet(0.5f), 0.0f);
+    expectWithinAbsoluteError(DriveTaper::wet(5.25f), 0.5f, 1.0e-6f);
+    expectEquals(DriveTaper::wet(10.0f), 1.0f);
+    expectEquals(DriveTaper::wet(50.0f), 1.0f);
+
+    beginTest("Curve settings follow the knob");
+    expectWithinAbsoluteError(DriveTaper::bitCrushSteps(0.0f), 4096.0f, 1.0e-2f);
+    expectEquals(DriveTaper::bitCrushSteps(100.0f), 32.0f);
+    // Whole numbers, so every platform's exp2 lands on the same quantiser: a fraction one
+    // ulp apart moved a quantiser edge and failed the Bit Crusher golden on Linux and macOS.
+    for (float a = 0.0f; a <= 100.0f; a += 0.37f)
+        expectEquals(DriveTaper::bitCrushSteps(a), std::round(DriveTaper::bitCrushSteps(a)),
+                     "steps at " + juce::String(a));
+    expectEquals(DriveTaper::diodeDepth(0.0f), 0.0f);
+    expectWithinAbsoluteError(DriveTaper::diodeDepth(100.0f), 0.3f, 1.0e-6f);
+
+    beginTest("EXTREME gets today's voicing");
+    {
+        const DriveTaper::Voicing legacy;
+        const auto x = DriveTaper::voicing(50.0f, true);
+        expect(x.gentle == legacy.gentle);
+        expectEquals(x.bitSteps, legacy.bitSteps);
+        expectEquals(x.diodeDepth, legacy.diodeDepth);
+        const auto n = DriveTaper::voicing(50.0f, false);
+        expectEquals(n.gentle, 1.0f);
+        expectEquals(n.bitSteps, DriveTaper::bitCrushSteps(50.0f));
+        expectEquals(n.diodeDepth, DriveTaper::diodeDepth(50.0f));
+    }
+
+    beginTest("Migration keeps the drive");
+    for (int c = 0; c < 7; ++c)
+    {
+        for (float old : { 0.5f, 2.0f, 6.0f, 20.0f, 50.0f, 85.0f, 100.0f })
+        {
+            const float n = DriveTaper::migrateAmount(old, c);
+            const juce::String where = "clip " + juce::String(c) + ", old " + juce::String(old);
+            expect(n >= 10.0f, where + " -> " + juce::String(n));
+            if (n > 10.0001f)
+                expectWithinAbsoluteError(dB(DriveTaper::drive(n, c)), dB(DriveTaper::legacyDrive(old)), 0.01f, where);
+            else
+                expect(c == 2 && old < 5.9f && DriveTaper::drive(n, c) >= DriveTaper::legacyDrive(old), where);
+        }
+        expectEquals(DriveTaper::migrateAmount(0.3f, c), 0.3f);
+        expectWithinAbsoluteError(DriveTaper::migrateAmount(100.0f, c), 100.0f, 1.0e-3f);
+    }
+
+    beginTest("The lookup table matches the exact curves");
+    {
+        // An LFO on Distortion Amount reads a table instead of a pow per sample.
+        const DriveTaper::Table table;
+        float worstDrive = 0.0f;
+        for (float a = 0.0f; a <= 100.0f; a += 0.037f)
+            for (int c = 0; c < 7; ++c)
+                worstDrive = std::max(worstDrive, std::abs(dB(table.drive(a, c)) - dB(DriveTaper::drive(a, c))));
+        expect(worstDrive < 0.01f, "drive off by " + juce::String(worstDrive, 4) + " dB");
+        expectWithinAbsoluteError(table.drive(100.0f, 4), 4.0f, 1.0e-4f);
+        expectWithinAbsoluteError(table.drive(150.0f, 4), 4.0f, 1.0e-4f);
+        expectWithinAbsoluteError(table.drive(-3.0f, 4), DriveTaper::drive(0.0f, 4), 1.0e-6f);
+    }
+}
+
+void GentleCurveTests::runTest()
+{
+    const DriveTaper::Voicing legacy;
+    auto gentle = [](float bitSteps, float diodeDepth) { return DriveTaper::Voicing { true, bitSteps, diodeDepth }; };
+
+    beginTest("Tube is symmetric at zero when gentle");
+    {
+        // Today's halves differ in slope at zero (1.6 x 0.85 against 1.2 x 0.9): a fixed
+        // 4.9% of 2nd harmonic at any level.
+        auto ratio = [](const DriveTaper::Voicing& v)
+        {
+            PluginProcessor p;
+            const float a = 1.0e-3f;
+            return p.applyStudioDistortion(a, 1.0f, 1.0f, 1, 1.0f, 0, v)
+                 / -p.applyStudioDistortion(-a, 1.0f, 1.0f, 1, 1.0f, 0, v);
+        };
+        expectWithinAbsoluteError(ratio(gentle(32.0f, 0.3f)), 1.0f, 0.02f);
+        expect(ratio(legacy) > 1.2f, "today's ratio " + juce::String(ratio(legacy), 3));
+    }
+
+    beginTest("Diode dead zone is continuous when gentle");
+    {
+        auto biggestStep = [](const DriveTaper::Voicing& v)
+        {
+            PluginProcessor p;
+            float worst = 0.0f;
+            float prev = p.applyStudioDistortion(0.0f, 1.0f, 1.0f, 5, 1.0f, 0, v);
+            for (int i = 1; i <= 10000; ++i)
+            {
+                const float y = p.applyStudioDistortion(static_cast<float>(i) * 1.0e-5f, 1.0f, 1.0f, 5, 1.0f, 0, v);
+                worst = std::max(worst, std::abs(y - prev));
+                prev = y;
+            }
+            return worst;
+        };
+        const float g = biggestStep(gentle(32.0f, 0.3f));
+        const float t = biggestStep(legacy);
+        expect(g < 1.0e-3f, "gentle step " + juce::String(g, 5));
+        expect(t > 5.0e-3f, "today's step " + juce::String(t, 5));
+    }
+
+    beginTest("Diode depth 0 is linear near zero");
+    {
+        PluginProcessor p;
+        const auto v = gentle(32.0f, 0.0f);
+        const float small = p.applyStudioDistortion(1.0e-3f, 1.0f, 1.0f, 5, 1.0f, 0, v) / 1.0e-3f;
+        const float big   = p.applyStudioDistortion(1.0e-2f, 1.0f, 1.0f, 5, 1.0f, 0, v) / 1.0e-2f;
+        expectWithinAbsoluteError(big / small, 1.0f, 0.01f);
+    }
+
+    beginTest("Bit Crusher depth follows the voicing");
+    {
+        auto distinct = [](const DriveTaper::Voicing& v)
+        {
+            PluginProcessor p;
+            std::set<float> outputs;
+            for (int i = 0; i <= 2000; ++i)
+                outputs.insert(p.applyStudioDistortion(-0.1f + static_cast<float>(i) * 1.0e-4f, 1.0f, 1.0f, 2, 1.0f, 0, v));
+            return static_cast<int>(outputs.size());
+        };
+        const int fine = distinct(gentle(4096.0f, 0.3f));
+        const int coarse = distinct(legacy);
+        expect(fine > 500, "4096 steps gave " + juce::String(fine) + " levels");
+        expect(coarse <= 12, "32 steps gave " + juce::String(coarse) + " levels");
+    }
+}
+
+void GentleDriveTests::runTest()
+{
+    constexpr double sr = 44100.0;
+    constexpr int block = 512;
+    const char* names[] = { "Brutal Fuzz", "Tube", "Bit Crusher", "Tape", "Transformer", "Diode", "Decimator" };
+
+    // One full-range stage, as docs/MEASUREMENTS.md measures it.
+    auto setUp = [=](PluginProcessor& p, int clip, float amount, bool autoGain)
+    {
+        p.seedNoiseForTesting(1);
+        p.setRateAndBufferSizeDetails(sr, block);
+        p.prepareToPlay(sr, block);
+        setParameter(p.parameters, "subGuardFreq", 0.0f);
+        setParameter(p.parameters, "distMix", 100.0f);
+        setParameter(p.parameters, "globalMix", 100.0f);
+        setParameter(p.parameters, "shape", 0.0f);
+        setParameter(p.parameters, "compEnabled", 0.0f);
+        setParameter(p.parameters, "extremeEnabled", 0.0f);
+        setParameter(p.parameters, "autoGainEnabled", autoGain ? 1.0f : 0.0f);
+        setParameter(p.parameters, "clipType", static_cast<float>(clip));
+        setParameter(p.parameters, "distortionAmount", amount);
+        p.prepareToPlay(sr, block);
+    };
+
+    // Plays a coherent sine through p, calling perBlock before each block; captures
+    // `capture` samples of channel 0 after `warm`.
+    auto play = [=](PluginProcessor& p, int bin, int fftSize, double levelDb, int warm, int capture,
+                   const std::function<void(int)>& perBlock = {})
+    {
+        const double amp = std::pow(10.0, levelDb / 20.0);
+        std::vector<float> out(static_cast<size_t>(capture));
+        juce::AudioBuffer<float> buf(2, block);
+        juce::MidiBuffer midi;
+        for (int start = 0; start < warm + capture; start += block)
+        {
+            if (perBlock)
+                perBlock(start);
+            for (int n = 0; n < block; ++n)
+            {
+                const long long idx = start + n;
+                const float s = static_cast<float>(amp * std::sin(juce::MathConstants<double>::twoPi
+                                                   * static_cast<double>((bin * idx) % fftSize) / fftSize));
+                buf.setSample(0, n, s);
+                buf.setSample(1, n, s);
+            }
+            p.processBlock(buf, midi);
+            for (int n = 0; n < block; ++n)
+            {
+                const int c = start + n - warm;
+                if (c >= 0 && c < capture)
+                    out[static_cast<size_t>(c)] = buf.getSample(0, n);
+            }
+        }
+        return out;
+    };
+
+    constexpr int N = 16384;
+    const int bin1k = measure::coherentBin(1000.0, sr, N);
+    auto tone = [&](int clip, float amount, double levelDb, bool autoGain = true)
+    {
+        PluginProcessor p;
+        setUp(p, clip, amount, autoGain);
+        const auto y = play(p, bin1k, N, levelDb, static_cast<int>(sr / 2), N);
+        return measure::analyseTone(y.data(), N, bin1k, sr);
+    };
+
+    beginTest("Clean at the bottom, gentle at 10%");
+    for (int c = 0; c < 7; ++c)
+    {
+        const double bottom = tone(c, 0.5f, -18.0).thdPercent;
+        const double ten = tone(c, 10.0f, -18.0).thdPercent;
+        expect(bottom < 0.1, juce::String(names[c]) + " at 0.5%: " + juce::String(bottom, 2) + "% THD");
+        expect(ten < (c == 2 ? 3.0 : 1.5), juce::String(names[c]) + " at 10%: " + juce::String(ten, 2) + "% THD");
+    }
+
+    beginTest("Never runs backwards");
+    for (int c = 0; c < 7; ++c)
+    {
+        double prev = -1.0;
+        for (float a : { 0.5f, 2.0f, 5.0f, 10.0f, 20.0f, 30.0f, 50.0f, 70.0f, 100.0f })
+        {
+            const double t = tone(c, a, -18.0).thdPercent;
+            if (prev >= 0.0)
+                expect(t >= 0.8 * prev - 0.05, juce::String(names[c]) + " fell to " + juce::String(t, 2)
+                       + "% at " + juce::String(a) + " from " + juce::String(prev, 2));
+            prev = t;
+        }
+    }
+
+    beginTest("100% is today's");
+    {
+        const double today[] = { 23.5, 7.3, 16.5, 10.1, 15.0, 20.5, 31.8 };  // MEASUREMENTS.md, -18 dBFS
+        for (int c = 0; c < 7; ++c)
+        {
+            const double t = tone(c, 100.0f, -18.0).thdPercent;
+            expectWithinAbsoluteError(t, today[c], 1.0, juce::String(names[c]) + " at 100%");
+        }
+    }
+
+    beginTest("Tube cleans up when quiet");
+    {
+        const double t = tone(1, 10.0f, -30.0).thdPercent;
+        expect(t < 0.5, "Tube at -30 dBFS, 10%: " + juce::String(t, 2) + "% THD");
+    }
+
+    beginTest("A fresh instance is gentle");
+    {
+        const double t = tone(0, 20.0f, -18.0).thdPercent;
+        expect(t > 0.5 && t < 3.0, "Brutal Fuzz at 20%: " + juce::String(t, 2) + "% THD");
+    }
+
+    beginTest("No cliff with auto-gain off");
+    {
+        constexpr int capture = 4096;
+        const int bin = measure::coherentBin(1000.0, sr, capture);
+        std::vector<float> knobs;
+        for (float a = 0.5f; a < 12.0f; a += 0.25f) knobs.push_back(a);
+        for (float a = 12.0f; a <= 100.0f; a += 2.0f) knobs.push_back(a);
+        for (int c = 0; c < 7; ++c)
+        {
+            PluginProcessor p;
+            setUp(p, c, 0.4f, false);
+            auto rmsAt = [&](float amount)
+            {
+                setParameter(p.parameters, "distortionAmount", amount);
+                const auto y = play(p, bin, capture, -18.0, static_cast<int>(sr / 10), capture);
+                return measure::analyseTone(y.data(), capture, bin, sr).rmsDbfs;
+            };
+            const double bypassed = rmsAt(0.4f);
+            double prev = rmsAt(0.5f);
+            expectWithinAbsoluteError(prev, bypassed, 0.1, juce::String(names[c]) + ": 0.4 -> 0.5%");
+            float prevKnob = 0.5f;
+            for (size_t i = 1; i < knobs.size(); ++i)
+            {
+                const double r = rmsAt(knobs[i]);
+                expect(std::abs(r - prev) <= 1.0, juce::String(names[c]) + ": " + juce::String(prevKnob) + " -> "
+                       + juce::String(knobs[i]) + "% moved " + juce::String(r - prev, 2) + " dB");
+                prev = r;
+                prevKnob = knobs[i];
+            }
+        }
+    }
+
+    beginTest("No cliff with auto-gain off on a hot input");
+    {
+        // Over the transient tamer's -12 dB threshold: at 0.5% the clip is 0% wet, and
+        // its dry share must be the input, not the tamer's compressed copy (-3.2 dB).
+        constexpr int capture = 4096;
+        const int bin = measure::coherentBin(1000.0, sr, capture);
+        for (int c = 0; c < 7; ++c)
+        {
+            PluginProcessor p;
+            setUp(p, c, 0.4f, false);
+            auto rmsAt = [&](float amount)
+            {
+                setParameter(p.parameters, "distortionAmount", amount);
+                const auto y = play(p, bin, capture, -6.0, static_cast<int>(sr / 10), capture);
+                return measure::analyseTone(y.data(), capture, bin, sr).rmsDbfs;
+            };
+            const double bypassed = rmsAt(0.4f);
+            expectWithinAbsoluteError(rmsAt(0.5f), bypassed, 0.1, juce::String(names[c]) + ": 0.4 -> 0.5% at -6 dBFS");
+        }
+    }
+
+    // Biggest sample-to-sample output step of a 100 Hz sine at -18 dBFS (the sine's own
+    // is ~0.002), skipping the first 0.25 s.
+    auto biggestStep = [&](PluginProcessor& p, const std::function<void(int)>& perBlock, bool& finite)
+    {
+        const int len = static_cast<int>(sr * 2);
+        const int bin = measure::coherentBin(100.0, sr, len);
+        const auto y = play(p, bin, len, -18.0, 0, len, perBlock);
+        float worst = 0.0f;
+        finite = true;
+        for (size_t i = static_cast<size_t>(sr / 4); i < y.size(); ++i)
+        {
+            finite = finite && std::isfinite(y[i]);
+            worst = std::max(worst, std::abs(y[i] - y[i - 1]));
+        }
+        return worst;
+    };
+
+    beginTest("LFO through the fade does not click");
+    {
+        PluginProcessor p;
+        setUp(p, 0, 6.0f, true);
+        setParameter(p.parameters, "lfoEnabled", 1.0f);
+        setParameter(p.parameters, "lfoDestination", 0.0f);
+        setParameter(p.parameters, "lfoDepth", 10.0f);
+        setParameter(p.parameters, "lfoRate", 2.0f);
+        bool finite = false;
+        const float step = biggestStep(p, {}, finite);
+        expect(finite);
+        expect(step < 0.05f, "biggest step " + juce::String(step, 4));
+    }
+
+    beginTest("Automating through the fade does not zipper");
+    for (int c = 0; c < 7; ++c)
+    {
+        // The knob moves 0.5 -> 10% over 200 ms, a block at a time, as host automation
+        // does. Its step must stay that of the sound at rest: a fade stepped per block
+        // shows as a jump at every block edge.
+        PluginProcessor ref;
+        setUp(ref, c, 10.0f, false);
+        bool finite = false;
+        const float atRest = biggestStep(ref, {}, finite);
+
+        PluginProcessor p;
+        setUp(p, c, 0.5f, false);
+        const int begin = static_cast<int>(sr * 0.3), span = static_cast<int>(sr * 0.2);
+        const float step = biggestStep(p, [&](int start)
+        {
+            const float t = juce::jlimit(0.0f, 1.0f, static_cast<float>(start - begin) / static_cast<float>(span));
+            setParameter(p.parameters, "distortionAmount", 0.5f + 9.5f * t);
+        }, finite);
+        expect(finite);
+        expect(step < atRest * 1.15f + 0.0005f, juce::String(names[c]) + ": biggest step " + juce::String(step, 5)
+               + ", at rest " + juce::String(atRest, 5));
+    }
+
+    beginTest("EXTREME toggled in the fade does not click");
+    for (int c = 0; c < 7; ++c)
+    {
+        // At 5% the clip is half wet in normal mode and fully wet in EXTREME, and the
+        // curves change voicing: the switch has to glide, not land in one sample.
+        PluginProcessor ref;
+        setUp(ref, c, 5.0f, false);
+        setParameter(ref.parameters, "extremeEnabled", 1.0f);
+        bool finite = false;
+        const float atRest = biggestStep(ref, {}, finite);
+
+        PluginProcessor p;
+        setUp(p, c, 5.0f, false);
+        const int period = static_cast<int>(sr / 4);
+        const float step = biggestStep(p, [&](int start)
+        {
+            if (start % period < block)
+                setParameter(p.parameters, "extremeEnabled", ((start / period) % 2) ? 1.0f : 0.0f);
+        }, finite);
+        expect(finite);
+        expect(step < atRest * 1.15f + 0.0005f, juce::String(names[c]) + ": biggest step " + juce::String(step, 5)
+               + ", EXTREME at rest " + juce::String(atRest, 5));
+    }
+
+    beginTest("A NAM profile keeps its full tamer");
+    {
+        // A profile has no clip fade, so its tamer runs as it did before the taper: at
+        // full strength from 0.5%. Fading it would change how every profile sounds.
+        PluginProcessor p;
+        setUp(p, 1, 2.0f, false);
+        auto tamed = [&](bool profile, float amount)
+        {
+            constexpr int len = 4096;
+            juce::AudioBuffer<float> b(2, len);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int n = 0; n < len; ++n)
+                    b.setSample(ch, n, 0.5f);   // -6 dBFS, over the -12 dB threshold
+            p.profileMode = profile;
+            p.amountRamp.reset(amount);
+            p.extremeRamp.reset(0.0f);
+            p.preCompEnvelope[0] = p.preCompEnvelope[1] = 1.0f;
+            p.pb_numSamples = len;
+            p.pb_numChannels = 2;
+            juce::dsp::AudioBlock<float> blk(b);
+            p.applyPreCompression(blk);
+            p.profileMode = false;
+            return b.getSample(0, len - 1);
+        };
+        const float full = tamed(false, 100.0f);
+        expect(full < 0.45f, "the tamer at full strength: " + juce::String(full, 4));
+        expectWithinAbsoluteError(tamed(true, 2.0f), full, 1.0e-5f, "profile at 2%");
+        expectWithinAbsoluteError(tamed(true, 0.5f), full, 1.0e-5f, "profile at 0.5%");
+    }
+
+    beginTest("EXTREME toggled at 30% stays finite");
+    {
+        PluginProcessor p;
+        setUp(p, 1, 30.0f, true);
+        const int period = static_cast<int>(sr / 4);
+        bool finite = false;
+        const float step = biggestStep(p, [&](int start)
+        {
+            if (start % period < block)
+                setParameter(p.parameters, "extremeEnabled", ((start / period) % 2) ? 1.0f : 0.0f);
+        }, finite);
+        expect(finite);
+        expect(step < 0.25f, "biggest step " + juce::String(step, 4));
+    }
+
+    // A session as `version` wrote it, from a processor with these settings.
+    auto savedState = [](int clip, float amount, bool extreme, int version, const juce::String& profilePath = {},
+                         bool profileOn = true)
+    {
+        PluginProcessor src;
+        setParameter(src.parameters, "clipType", static_cast<float>(clip));
+        setParameter(src.parameters, "distortionAmount", amount);
+        setParameter(src.parameters, "extremeEnabled", extreme ? 1.0f : 0.0f);
+        juce::MemoryBlock saved;
+        src.getStateInformation(saved);
+        std::unique_ptr<juce::XmlElement> xml(juce::AudioProcessor::getXmlFromBinary(saved.getData(), (int) saved.getSize()));
+        juce::MemoryBlock out;
+        if (xml == nullptr)
+            return out;
+        xml->setAttribute(PluginProcessor::stateVersionAttribute, version);
+        if (profilePath.isNotEmpty())
+            xml->setAttribute(PluginProcessor::profilePathAttribute, profilePath);
+        if (! profileOn)
+            xml->setAttribute(PluginProcessor::profileEnabledAttribute, false);
+        juce::AudioProcessor::copyXmlToBinary(*xml, out);
+        return out;
+    };
+    auto restoredAmount = [](const juce::MemoryBlock& state)
+    {
+        PluginProcessor dst;
+        dst.setStateInformation(state.getData(), (int) state.getSize());
+        auto* p = dst.parameters.getParameter("distortionAmount");
+        return p->convertFrom0to1(p->getValue());
+    };
+
+    beginTest("A version-4 session keeps its drive");
+    for (int c = 0; c < 7; ++c)
+        expectWithinAbsoluteError(restoredAmount(savedState(c, 50.0f, false, 4)),
+                                  DriveTaper::migrateAmount(50.0f, c), 0.05f, names[c]);
+
+    beginTest("A version-4 EXTREME session keeps its amount");
+    expectWithinAbsoluteError(restoredAmount(savedState(6, 90.0f, true, 4)), 90.0f, 0.05f);
+
+    beginTest("A version-4 session with a NAM profile keeps its amount");
+    expectWithinAbsoluteError(restoredAmount(savedState(1, 40.0f, false, 4, "C:/x.nam")), 40.0f, 0.05f);
+
+    beginTest("A version-4 session with its profile parked keeps its drive");
+    // The CLIP / NAM switch on CLIP: the clip type plays, so the knob moves as for a
+    // session without a profile.
+    expectWithinAbsoluteError(restoredAmount(savedState(1, 40.0f, false, 4, "C:/x.nam", false)),
+                              DriveTaper::migrateAmount(40.0f, 1), 0.05f);
+
+    beginTest("A version-4 Bit Crusher session at 2% lands at 10%");
+    expectWithinAbsoluteError(restoredAmount(savedState(2, 2.0f, false, 4)), 10.0f, 0.05f);
+
+    beginTest("A version-5 session is not migrated twice");
+    {
+        PluginProcessor first;
+        const auto old = savedState(3, 50.0f, false, 4);
+        first.setStateInformation(old.getData(), (int) old.getSize());
+        juce::MemoryBlock again;
+        first.getStateInformation(again);
+        expectWithinAbsoluteError(restoredAmount(again), DriveTaper::migrateAmount(50.0f, 3), 0.05f);
+    }
+
+    beginTest("Factory presets keep their drive");
+    {
+        // Each preset's amount before the taper (FactoryPresets.h until state version 5).
+        const std::map<juce::String, float> before = {
+            { "Warm Tube", 30.0f }, { "Hard Clip", 70.0f }, { "Soft Saturation", 20.0f },
+            { "808 Safe", 60.0f }, { "Parallel Grit", 85.0f }, { "Vocal Warmth", 25.0f },
+            { "Bass Driver", 45.0f }, { "Lo-Fi Crush", 55.0f }, { "Transformer Glue", 35.0f },
+            { "Drum Smash", 75.0f }, { "Vintage Tape", 30.0f }, { "Diode Bite", 55.0f },
+            { "Tremolo Drive", 40.0f }, { "Screamer", 25.0f } };
+        int checked = 0;
+        for (const auto& preset : FactoryPresets::all())
+        {
+            float amount = -1.0f, clip = 0.0f, extreme = 0.0f;
+            for (const auto& v : preset.overrides)
+            {
+                const juce::String id(v.id);
+                if (id == "distortionAmount") amount = v.value;
+                if (id == "clipType") clip = v.value;
+                if (id == "extremeEnabled") extreme = v.value;
+            }
+            const auto it = before.find(preset.name);
+            if (extreme > 0.5f || it == before.end())
+                continue;
+            ++checked;
+            const float newDb = juce::Decibels::gainToDecibels(DriveTaper::drive(amount, static_cast<int>(clip)));
+            const float oldDb = juce::Decibels::gainToDecibels(DriveTaper::legacyDrive(it->second));
+            expectWithinAbsoluteError(newDb, oldDb, 0.01f, preset.name);
+        }
+        expectEquals(checked, static_cast<int>(before.size()));
     }
 }
 

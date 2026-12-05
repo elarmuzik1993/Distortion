@@ -323,7 +323,8 @@ void PluginProcessor::initDiagnosticsForTesting (const juce::File& dir, diag::IT
 // Studio Distortion DSP Helper Methods
 //==============================================================================
 
-float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, int clipType, float harmonicScale, int channel)
+float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, int clipType, float harmonicScale, int channel,
+                                             const DriveTaper::Voicing& voicing)
 {
     x = x * gain;
     float y = 0.0f;
@@ -343,7 +344,9 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
             y = -threshold + FastMath::atan((y + threshold) * 2.0f) * 0.2f;
 
         // Add input-dependent analog noise (silent on silence, warm with signal)
-        float noiseAmount = std::min(std::abs(x) * 0.01f, 0.002f);
+        // Scaled with a drive below unity too, so the makeup after the clip
+        // (DriveTaper::makeup) does not lift the noise along with the signal.
+        float noiseAmount = std::min(std::abs(x) * 0.01f, 0.002f) * std::min(drive, 1.0f);
         y += distortionRandom.nextFloat() * noiseAmount - (noiseAmount * 0.5f);
 
         // Final saturation
@@ -379,8 +382,14 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
         }
         else
         {
-            // Negative: softer clipping with odd harmonics
-            y = FastMath::tanh(y * 1.2f) * 0.9f;
+            // Negative: softer clipping with odd harmonics. Gentle: the same slope at zero
+            // as the positive half (1.6 x threshold), so the asymmetry, and the 2nd
+            // harmonic, grows with level instead of a fixed 4.9% at any level. In between
+            // (EXTREME toggling) the two blend.
+            const float g = voicing.gentle;
+            const float gentleHalf = g > 0.0f ? FastMath::tanh(y * 1.6f * posClipThreshold / 0.9f) * 0.9f : 0.0f;
+            const float todayHalf  = g < 1.0f ? FastMath::tanh(y * 1.2f) * 0.9f : 0.0f;
+            y = g >= 1.0f ? gentleHalf : g <= 0.0f ? todayHalf : todayHalf + g * (gentleHalf - todayHalf);
             y += (0.08f * harmonicScale) * y * y * y;  // 3rd harmonic (sub-linear scaled)
         }
 
@@ -391,7 +400,8 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
     case 2:  // BIT CRUSHER - Digital destruction with sample rate reduction
     {
         // Extreme bit reduction for digital grit
-        constexpr float maxValue = 32.0f;  // 2^5 = 32 (6-bit depth, avoiding runtime pow)
+        // 32 steps (6-bit depth) today; in normal mode the knob sets it (DriveTaper::bitCrushSteps).
+        const float maxValue = voicing.bitSteps;
 
         y = x * drive * 1.6f;
 
@@ -481,9 +491,15 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
             y = -0.6f + FastMath::atan((y + 0.6f) * 3.5f) * 0.2f;
         }
 
-        // Add crossover distortion character
-        if (std::abs(y) < 0.05f)
-            y *= 0.7f;  // Dead zone near zero crossing
+        // Add crossover distortion character. Gentle: a continuous dead zone, its depth
+        // following the knob, so quiet signals no longer distort most. Today's: a step at
+        // |y| = 0.05. In between (EXTREME toggling) the two blend.
+        const float g = voicing.gentle;
+        const float dz = DSPConstants::DIODE_DEAD_ZONE;
+        const float d  = voicing.diodeDepth;
+        const float gentleZone = std::abs(y) < dz ? y * (1.0f - d) : y - std::copysign(dz, y) * d;
+        const float todayZone  = std::abs(y) < 0.05f ? y * 0.7f : y;
+        y = g >= 1.0f ? gentleZone : g <= 0.0f ? todayZone : todayZone + g * (gentleZone - todayZone);
 
         // Final saturation
         y = FastMath::tanh(y * 2.2f) * 0.9f;
@@ -507,6 +523,13 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
 
         // Brutal final limiting
         y = juce::jlimit(-0.9f, 0.9f, y);
+
+        // The wrap above is offset by 2, not by the foldback, so inside the fold range
+        // the curve comes out inverted (a small y maps to -y). Flip it back: on its own
+        // the sign is inaudible, but the dry paths summed with the wet one (global Mix,
+        // Distortion Mix, Sub Guard's clean low band) cancelled it: -16 dB at Mix 50%,
+        // up to -69 dB at the Sub Guard crossover (ClipPolarityTests).
+        y = -y;
         break;
     }
     default:  // Fallback: simple tanh
@@ -765,10 +788,16 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     const auto distParam = distortionAmountParam ? distortionAmountParam->load() : 0.0f;
     // Seed per-sample ramps to match what processBlock will compute on the first call.
     inputGainRamp.reset(std::pow(inGainParam / 50.0f, 1.5f));
-    driveRamp.reset(1.0f + (distParam / 100.0f) * 3.0f);
+    {
+        const bool extremeOn = extremeEnabledParam && extremeEnabledParam->load() > 0.5f;
+        const int clipNow = clipTypeParam ? static_cast<int>(clipTypeParam->load()) : 0;
+        driveRamp.reset(extremeOn ? DriveTaper::legacyDrive(distParam) : DriveTaper::drive(distParam, clipNow));
+    }
     distMixRamp.reset(distMixParam ? distMixParam->load() / 100.0f : 1.0f);
     extremePushRamp.reset(extremeEnabledParam && extremeEnabledParam->load() > 0.5f
                               ? DSPConstants::EXTREME_DRIVE_MULT : 1.0f);
+    amountRamp.reset(distParam);
+    extremeRamp.reset(extremeEnabledParam && extremeEnabledParam->load() > 0.5f ? 1.0f : 0.0f);
 
     // Update all sample-rate-dependent coefficients (DC blocking, compression, etc.)
     updateSampleRateDependentCoefficients(sampleRate);
@@ -825,6 +854,10 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     toneFilterLow.prepare(spec);
     *toneFilterLow.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass(spec.sampleRate, initialToneFreq);
     toneFilterLow.reset();
+    lastToneLowFreq = initialToneFreq;
+    // Start the glide settled at the knob, so the first block does not sweep in.
+    toneLog = std::log2(juce::jlimit(2000.0f, std::min(20000.0f, (float)(spec.sampleRate * 0.45)), initialToneFreq));
+    toneWet = initialToneFreq < DSPConstants::TONE_OPEN_HZ ? 1.0f : 0.0f;
 
     // Clean Boost emphasis / de-emphasis high-shelves (oversampled rate).
     // Seed from the current toggle state so a restored "on" session starts settled.
@@ -846,6 +879,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     // buffers, then the per-block frequency smoother.
     const float sgFreq = subGuardFreqParam ? subGuardFreqParam->load() : DSPConstants::SUBGUARD_FREQ_DEFAULT;
     subGuardSplitter.prepare(spec, sgFreq, worstCaseOversampledBlockSize);
+    toneScratch.setSize(static_cast<int>(spec.numChannels), worstCaseOversampledBlockSize, false, true, true);
     // Block rate = baseSampleRate / blockSize (the smoother advances once per block).
     const double subGuardBlockRate = sampleRate / static_cast<double>(std::max(1, samplesPerBlock));
     subGuardSplitter.startTracking(sgFreq, subGuardBlockRate);
@@ -1215,6 +1249,7 @@ void PluginProcessor::rebuildOversampling(double sampleRate, int samplesPerBlock
     toneFilterLow.prepare(spec);
     *toneFilterLow.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass(spec.sampleRate, toneFreq);
     toneFilterLow.reset();
+    lastToneLowFreq = toneFreq;
 
     // Re-prepare Clean Boost shelves at the new oversampled rate (see prepareToPlay)
     emphasisFilter.prepare(spec);
@@ -1237,6 +1272,7 @@ void PluginProcessor::rebuildOversampling(double sampleRate, int samplesPerBlock
     const int oversampledBlockSize = static_cast<int>((expectedOversampledSize + latSamples) * 2 + 128);
     const float sgFreq = subGuardFreqParam ? subGuardFreqParam->load() : DSPConstants::SUBGUARD_FREQ_DEFAULT;
     subGuardSplitter.prepare(spec, sgFreq, oversampledBlockSize);
+    toneScratch.setSize(static_cast<int>(spec.numChannels), oversampledBlockSize, false, true, true);
 
     lastOversampledSampleRate = spec.sampleRate;
 
@@ -1679,10 +1715,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     smoothedBoostDepth.setTargetValue(pb_cleanBoostOn ? 1.0f : 0.0f);
 
     // Calculate distortion drive from modulated parameter
-    float distortionDrive = 1.0f + (modulatedDistortionParam / 100.0f) * 3.0f;
+    // Normal mode: the per-clip dB taper (below unity at the bottom of the knob);
+    // EXTREME: today's 1x..4x, pushed below.
+    float distortionDrive = extremeEnabled ? DriveTaper::legacyDrive(modulatedDistortionParam)
+                                           : DriveTaper::drive(modulatedDistortionParam, clipType);
 
     // Validate distortion drive
-    if (std::isnan(distortionDrive) || std::isinf(distortionDrive) || distortionDrive < 1.0f)
+    if (! std::isfinite(distortionDrive) || distortionDrive <= 0.0f)
         distortionDrive = 1.0f;
 
     if (extremeEnabled)
@@ -1826,6 +1865,16 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     driveRamp    .rampTo(distortionDrive, actualOversampledSamples);
     distMixRamp  .rampTo(targetMixAmount, actualOversampledSamples);
     extremePushRamp.rampTo(extremeEnabled ? DSPConstants::EXTREME_DRIVE_MULT : 1.0f, actualOversampledSamples);
+    amountRamp   .rampTo(modulatedDistortionParam, actualOversampledSamples);
+    // Lands exactly on 0 or 1 once the glide is over, so a settled EXTREME (or normal
+    // mode) takes the plain path in applyDistortionStage, with no blend left running.
+    {
+        const float extremeTarget = extremeEnabled ? 1.0f : 0.0f;
+        if (std::abs(extremeRamp.peek() - extremeTarget) < 1.0e-3f)
+            extremeRamp.reset(extremeTarget);
+        else
+            extremeRamp.rampTo(extremeTarget, actualOversampledSamples);
+    }
 
     if (actualOversampledSamples > static_cast<size_t>(subGuardSplitter.getLowBand().getNumSamples()))
     {
@@ -1849,7 +1898,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // NOTE: Pre-highpass filter is now applied BEFORE upsampling (see above)
 
-    // Sub Guard split, then the drive input's chain (tamer, auto-gain reference, Clean
+    // Sub Guard split, then the drive input's chain (auto-gain reference, tamer, Clean
     // Boost, drive): full range with Sub Guard off, the high band with it on.
     if (!applySubGuardSplit())
     {
@@ -2282,8 +2331,25 @@ void PluginProcessor::migrateState(const juce::XmlElement& xmlState)
                 param->setValueNotifyingHost(param->convertTo0to1(drawn[(size_t) i]));
     }
 
+    // --- v4 -> v5 -------------------------------------------------------------
+    // Distortion Amount went from 1x..4x drive to a per-clip dB taper with a fade-in
+    // (DriveTaper.h). Move the knob to where it gives the old drive, so a session
+    // sounds as loud and as driven as it did. EXTREME kept the old mapping, and a NAM
+    // profile has its own curve: both keep their value. A profile parked by the CLIP /
+    // NAM switch does not play, the clip type does, so that session moves like one
+    // without a profile.
+    const bool profilePlays = xmlState.getStringAttribute(profilePathAttribute).isNotEmpty()
+                           && xmlState.getBoolAttribute(profileEnabledAttribute, true);
+    if (loadedVersion < 5 && ! profilePlays && extremeEnabledParam->load() <= 0.5f)
+        if (auto* param = parameters.getParameter("distortionAmount"))
+        {
+            const int clip = static_cast<int>(clipTypeParam->load());
+            const float migrated = DriveTaper::migrateAmount(distortionAmountParam->load(), clip);
+            param->setValueNotifyingHost(param->convertTo0to1(migrated));
+        }
+
     // --- future migrations go here -------------------------------------------
-    // if (loadedVersion < 5) { ... }
+    // if (loadedVersion < 6) { ... }
 
     // Upgrade the live tree to the current version so the next save is written
     // in the latest format regardless of where this state originated.
@@ -3016,9 +3082,28 @@ void PluginProcessor::applyPreHighpass(juce::AudioBuffer<float>& buffer)
 
 void PluginProcessor::applyPreCompression(juce::dsp::AudioBlock<float> block)
 {
-    // Light compression to even out dynamics before distortion
-    if (pb_modulatedDistortionParam < 0.5f || pb_extremeEnabled)
+    // Light compression to even out dynamics before distortion.
+    // The tamer fades in with the clip (DriveTaper::wet): the clip's dry share is this
+    // block, so at 0.5% it has to be the untouched input, or a signal over the threshold
+    // drops (3.2 dB at -6 dBFS) the moment the drive engages. EXTREME has no tamer. The
+    // share glides across the block from where the amount and EXTREME ramps start to
+    // where they end, so automating the knob or toggling EXTREME does not step it.
+    // A NAM profile has no clip fade, so its tamer stays at full strength from 0.5%, as
+    // it always was.
+    const bool profile = profileMode;
+    const auto shareAt = [profile](float amount, float extreme)
+    {
+        const float on = profile ? (amount < DSPConstants::DRIVE_BYPASS_BELOW ? 0.0f : 1.0f)
+                                 : DriveTaper::wet(amount);
+        return on * (1.0f - extreme);
+    };
+    const float n = static_cast<float>(pb_numSamples);
+    const float shareStart = shareAt(amountRamp.peek(), extremeRamp.peek());
+    const float shareEnd   = shareAt(amountRamp.peek() + amountRamp.delta * n,
+                                     extremeRamp.peek() + extremeRamp.delta * n);
+    if (shareStart <= 0.0f && shareEnd <= 0.0f)
         return;
+    const float shareStep = pb_numSamples > 0 ? (shareEnd - shareStart) / n : 0.0f;
 
     const float thresholdLinear = juce::Decibels::decibelsToGain(DSPConstants::PRE_COMP_THRESHOLD_DB);
     const float ratio = DSPConstants::PRE_COMP_RATIO;
@@ -3027,6 +3112,7 @@ void PluginProcessor::applyPreCompression(juce::dsp::AudioBlock<float> block)
 
     for (size_t sample = 0; sample < pb_numSamples; ++sample)
     {
+        const float share = shareStart + shareStep * static_cast<float>(sample);
         for (size_t channel = 0; channel < pb_numChannels && channel < 2; ++channel)
         {
             float* data = block.getChannelPointer(channel);
@@ -3054,17 +3140,73 @@ void PluginProcessor::applyPreCompression(juce::dsp::AudioBlock<float> block)
             else
                 preCompEnvelope[ch] = preCompReleaseCoeff * preCompEnvelope[ch] + (1.0f - preCompReleaseCoeff) * targetGain;
 
-            data[sample] = input * preCompEnvelope[ch];
+            data[sample] = input * (1.0f + share * (preCompEnvelope[ch] - 1.0f));
+        }
+    }
+}
+
+void PluginProcessor::runToneFilter(ToneFilter& filter, float& lastHz, juce::dsp::AudioBlock<float> block)
+{
+    // A sub-block at a time while the cutoff glides (log2 Hz, pb_toneLogStart by
+    // pb_toneLogStep per sample). It always runs (into toneScratch while open), so
+    // swinging into range never replays stale memory, and the output crossfades
+    // dry -> filtered across the block in which Tone leaves or reaches open.
+    if (filter.state == nullptr)
+        return;
+    // In-place write into the Coefficients object. ProcessorDuplicator's per-channel
+    // IIR::Filter holds its own CoefficientsPtr that was initialised from .state in
+    // prepare() and aliases the same object — so writing through .state updates the
+    // coefficients read by every channel's Filter on the next process() call. No
+    // standby-swap is used for the tone filter: the swap exchanges only .state's pointer,
+    // which the per-channel Filter does not track. Audio thread is the sole writer and
+    // reader, sequenced, so no torn reads are possible.
+    // Butterworth Q matches JUCE's default inverseRootTwo used by makeLowPass(sr, freq).
+    constexpr double butterworthQ = 0.7071067811865476;
+    const size_t numSamples = block.getNumSamples();
+    const bool gliding = pb_toneLogStep != 0.0f;
+    const float wetStart = pb_toneWetStart, wetEnd = pb_toneWetEnd;
+    const bool inPlace = wetStart >= 1.0f && wetEnd >= 1.0f;
+    const size_t chans = std::min(block.getNumChannels(), static_cast<size_t>(toneScratch.getNumChannels()));
+    const float n = static_cast<float>(numSamples);
+    for (size_t s0 = 0; s0 < numSamples; s0 += DSPConstants::TONE_SUBBLOCK)
+    {
+        const size_t len = std::min(DSPConstants::TONE_SUBBLOCK, numSamples - s0);
+        const float mid = static_cast<float>(s0) + 0.5f * static_cast<float>(len);
+        const float hz = gliding ? std::exp2(pb_toneLogStart + pb_toneLogStep * mid) : pb_toneTargetHz;
+        if (hz != lastHz)
+        {
+            writeSecondOrderLowPassCoeffs(*filter.state, pb_toneSampleRate, hz, butterworthQ);
+            lastHz = hz;
+        }
+
+        auto sub = block.getSubBlock(s0, len);
+        if (inPlace)
+        {
+            filter.process(juce::dsp::ProcessContextReplacing<float>(sub));
+            continue;
+        }
+        auto scratch = juce::dsp::AudioBlock<float>(toneScratch).getSubsetChannelBlock(0, chans).getSubBlock(0, len);
+        scratch.copyFrom(sub.getSubsetChannelBlock(0, chans));
+        filter.process(juce::dsp::ProcessContextReplacing<float>(scratch));
+        if (wetStart <= 0.0f && wetEnd <= 0.0f)
+            continue;   // open: the filter only stays warm
+        for (size_t ch = 0; ch < chans; ++ch)
+        {
+            float* y = sub.getChannelPointer(ch);
+            const float* f = scratch.getChannelPointer(ch);
+            for (size_t i = 0; i < len; ++i)
+                y[i] += (wetStart + (wetEnd - wetStart) * static_cast<float>(s0 + i) / n) * (f[i] - y[i]);
         }
     }
 }
 
 float PluginProcessor::applyDistortionStage(float inputSample, int channel,
                                             float currentGain, float sampleDrive,
-                                            float sampleMixAmount, float sampleDistortionParam)
+                                            float sampleMixAmount, float sampleDistortionParam,
+                                            float sampleExtreme)
 {
     // Bypass when distortion amount is negligible (< 0.5%)
-    if (sampleDistortionParam < 0.5f)
+    if (sampleDistortionParam < DSPConstants::DRIVE_BYPASS_BELOW)
         return inputSample;
 
     // Update harmonic-density envelope (sub-linear scaling: louder input → fewer harmonics).
@@ -3083,11 +3225,40 @@ float PluginProcessor::applyDistortionStage(float inputSample, int channel,
     const float harmonicScale = juce::jlimit(DSPConstants::HARMONIC_DENSITY_MIN_SCALE, 1.0f,
                                              1.0f / (1.0f + std::sqrt(clampedEnv)));
 
-    const float distorted = applyStudioDistortion(inputSample, currentGain, sampleDrive,
-        pb_clipType, pb_extremeEnabled ? 1.0f : harmonicScale, channel);
+    // Normal mode: the curves follow the knob (DriveTaper::voicing, filled for this clip
+    // type only); EXTREME keeps today's. sampleExtreme (0 normal .. 1 EXTREME) glides
+    // across the block EXTREME toggles in, and everything that differs between the two
+    // blends with it, so the switch does not land in one sample.
+    const float e = sampleExtreme;
+    DriveTaper::Voicing voicing;
+    if (e < 1.0f)
+    {
+        voicing.gentle = 1.0f - e;
+        voicing.diodeDepth = DriveTaper::diodeDepth(sampleDistortionParam);
+        if (pb_clipType == 2)
+        {
+            // Exact (a table moves the quantiser's edges), but an exp2 only when the
+            // amount has moved since the last sample, never at rest.
+            if (sampleDistortionParam != bitStepsAmount)
+            {
+                bitStepsAmount = sampleDistortionParam;
+                bitStepsValue  = DriveTaper::bitCrushSteps(sampleDistortionParam);
+            }
+            voicing.bitSteps = bitStepsValue + e * (DSPConstants::BIT_CRUSH_STEPS - bitStepsValue);
+        }
+    }
 
-    // Wet/dry mix (per-sample interpolated to prevent zipper noise)
-    return inputSample * (1.0f - sampleMixAmount) + distorted * sampleMixAmount;
+    // Below unity drive (the bottom of the normal-mode taper) the makeup lifts the
+    // output back, so turning down cleans the sound without making it quieter.
+    const float distorted = applyStudioDistortion(inputSample, currentGain, sampleDrive,
+        pb_clipType, e >= 1.0f ? 1.0f : harmonicScale + e * (1.0f - harmonicScale), channel, voicing)
+        * DriveTaper::makeup(sampleDrive);
+
+    // Wet/dry mix (per-sample interpolated to prevent zipper noise). In normal mode the
+    // clip fades in over the first 10% of the knob, so 0.5% is the dry signal.
+    const float w = DriveTaper::wet(sampleDistortionParam);
+    const float wetMix = sampleMixAmount * (e >= 1.0f ? 1.0f : w + e * (1.0f - w));
+    return inputSample * (1.0f - wetMix) + distorted * wetMix;
 }
 
 PluginProcessor::SampleControls PluginProcessor::advanceSampleControls(float lfoPhaseIncrement) noexcept
@@ -3096,8 +3267,9 @@ PluginProcessor::SampleControls PluginProcessor::advanceSampleControls(float lfo
     c.gain            = inputGainRamp.advance();
     c.drive           = driveRamp.advance();
     c.mix             = distMixRamp.advance();
-    c.distortionParam = pb_modulatedDistortionParam;
+    c.distortionParam = amountRamp.advance();
     c.push            = extremePushRamp.advance();
+    c.extreme         = extremeRamp.advance();
 
     // Only destinations 0 (distortion) and 3 (mix) are modulated here. Destination 4
     // (output gain) is handled in the output-gain stage; advancing lfoPhase here too
@@ -3114,8 +3286,8 @@ PluginProcessor::SampleControls PluginProcessor::advanceSampleControls(float lfo
         {
             c.distortionParam = juce::jlimit(0.0f, 100.0f,
                 pb_distortionParam + sampleLfoMod * 50.0f);
-            c.drive = 1.0f + (c.distortionParam / 100.0f) * 3.0f;
-            if (pb_extremeEnabled) c.drive *= DSPConstants::EXTREME_DRIVE_MULT;
+            c.drive = pb_extremeEnabled ? DriveTaper::legacyDrive(c.distortionParam) * DSPConstants::EXTREME_DRIVE_MULT
+                                        : driveTable.drive(c.distortionParam, pb_clipType);
         }
         else if (pb_lfoDestination == 3)
         {
@@ -3438,16 +3610,19 @@ bool PluginProcessor::applySubGuardSplit()
         }
     }
 
-    // The drive input's own chain: tamer, auto-gain reference, Clean Boost emphasis,
+    // The drive input's own chain: auto-gain reference, tamer, Clean Boost emphasis,
     // drive, de-emphasis. With Sub Guard on it is the high band, so none of it touches the
     // clean low band, which leaves at its input level.
-    applyPreCompression(pb_oversampledBlock);
 
     // ========== AUTO-GAIN: Measure the drive input's RMS ==========
-    // The same signal the output RMS is measured on in applyAutoGainAndISP (before the
+    // The same band the output RMS is measured on in applyAutoGainAndISP (before the
     // low band is added back): full range with Sub Guard off, the high band with it on,
     // blended by g between. Keeping both envelopes on the same band stops auto-gain from
     // over-boosting the distorted highs — the cause of harshness with Sub Guard engaged.
+    // Measured before the tamer, so auto-gain matches the level that came in. Measured
+    // after it, auto-gain matched the tamed level, and an input over the tamer's -12 dB
+    // threshold came out 3-5 dB quieter as soon as the drive engaged
+    // (docs/MEASUREMENTS.md, "Auto-gain on").
     if (pb_autoGainEnabled)
     {
         float inputSumSquares = 0.0f;
@@ -3465,6 +3640,8 @@ bool PluginProcessor::applySubGuardSplit()
         else
             autoGainInputEnvelope = autoGainReleaseCoeff * autoGainInputEnvelope + (1.0f - autoGainReleaseCoeff) * inputRms;
     }
+
+    applyPreCompression(pb_oversampledBlock);   // the transient tamer
 
     // Clean Boost pre-emphasis: lift + high-shelf into the distortion (reduces IMD).
     applyCleanBoostEmphasis(pb_oversampledBlock);
@@ -3486,7 +3663,7 @@ bool PluginProcessor::applySubGuardSplit()
             {
                 auto* channelData = pb_oversampledBlock.getChannelPointer(channel);
                 channelData[sample] = applyDistortionStage(channelData[sample],
-                    static_cast<int>(channel), c.gain, c.drive, c.mix, c.distortionParam);
+                    static_cast<int>(channel), c.gain, c.drive, c.mix, c.distortionParam, c.extreme);
             }
         }
     }
@@ -3664,34 +3841,25 @@ void PluginProcessor::applyAutoGainAndISP(juce::AudioBuffer<float>& buffer)
     const float toneFreq = pb_modulatedToneFreq;
     const float waveshaperMix = *waveshaperMixParam;
 
-    // Update tone filter coefficients if frequency changed (RT-safe in-place write)
-    if (std::abs(toneFreq - lastToneFreq) > 1.0f && toneFilter.state != nullptr)
+    // The cutoff this block heads for, clamped well below Nyquist, and whether Tone is
+    // open (at or above TONE_OPEN_HZ the output takes the unfiltered signal, as before).
+    pb_toneSampleRate = currentSampleRate * oversamplingFactor;
+    pb_toneTargetHz = juce::jlimit(2000.0f, std::min(20000.0f, (float)(pb_toneSampleRate * 0.45)), toneFreq);
+    const float toneTargetLog = std::log2(pb_toneTargetHz);
+    pb_toneWetEnd = toneFreq < DSPConstants::TONE_OPEN_HZ ? 1.0f : 0.0f;
+    if (lastToneFreq < 0.0f)   // after a reset: start settled, no glide in
     {
-        const double toneSampleRate = currentSampleRate * oversamplingFactor;
-        // Clamp frequency to valid range (well below Nyquist)
-        const float clampedToneFreq = juce::jlimit(2000.0f, std::min(20000.0f, (float)(toneSampleRate * 0.45)), toneFreq);
-        // Butterworth Q matches JUCE's default inverseRootTwo used by makeLowPass(sr, freq).
-        constexpr double butterworthQ = 0.7071067811865476;
-        // In-place write into the Coefficients object. ProcessorDuplicator's per-channel
-        // IIR::Filter holds its own CoefficientsPtr that was initialised from .state in
-        // prepare() and aliases the same object — so writing through .state here updates
-        // the coefficients read by every channel's Filter on the next process() call.
-        // No standby-swap is used for the tone filter: the swap exchanges only .state's
-        // pointer, which the per-channel Filter does not track. Audio thread is the sole
-        // writer and reader, sequenced, so no torn reads are possible.
-        writeSecondOrderLowPassCoeffs(*toneFilter.state, toneSampleRate, clampedToneFreq, butterworthQ);
-        if (toneFilterLow.state != nullptr)
-            writeSecondOrderLowPassCoeffs(*toneFilterLow.state, toneSampleRate, clampedToneFreq, butterworthQ);
-        lastToneFreq = toneFreq;
+        toneLog = toneTargetLog;
+        toneWet = pb_toneWetEnd;
     }
+    pb_toneWetStart = toneWet;
+    pb_toneLogStart = toneLog;
+    pb_toneLogStep  = std::abs(toneLog - toneTargetLog) < 1.0e-4f || pb_numSamples == 0
+                    ? 0.0f : (toneTargetLog - toneLog) / static_cast<float>(pb_numSamples);
+    toneLog = toneTargetLog;
+    toneWet = pb_toneWetEnd;
 
-    // Lambda for tone filter processing
-    auto applyToneFilter = [&]() {
-        if (toneFreq < 19500.0f && toneFilter.state != nullptr)
-        {
-            toneFilter.process(juce::dsp::ProcessContextReplacing<float>(pb_oversampledBlock));
-        }
-    };
+    auto applyToneFilter = [&]() { runToneFilter(toneFilter, lastToneFreq, pb_oversampledBlock); };
 
     // Lambda for waveshaper processing
     auto applyWaveshaper = [&]() {
@@ -3836,11 +4004,14 @@ void PluginProcessor::applyAutoGainAndISP(juce::AudioBuffer<float>& buffer)
     // ========== SUB GUARD: Phase-match low branch to the high branch's tone filter ==========
     // Apply an identical tone LP (with its own state) to the clean low band so both
     // bands share the same magnitude/phase response at the recombine sum. Gated on the
-    // same bypass condition as the high-branch tone filter. Warm, like the splitter.
-    if (pb_subGuardSplitRan && toneFreq < 19500.0f && toneFilterLow.state != nullptr)
+    // same open point as the high-branch tone filter, crossfading with the same weights.
+    // Warm and gliding exactly like the high branch's (runToneFilter): an abrupt
+    // coefficient change glitches even a bass-only band, since the filter's memory holds
+    // values at the signal's level.
+    if (pb_subGuardSplitRan && toneFilterLow.state != nullptr)
     {
         auto lowBlockTone = juce::dsp::AudioBlock<float>(subGuardSplitter.getLowBand()).getSubBlock(0, pb_numSamples);
-        toneFilterLow.process(juce::dsp::ProcessContextReplacing<float>(lowBlockTone));
+        runToneFilter(toneFilterLow, lastToneLowFreq, lowBlockTone);
     }
 
     // ========== SUB GUARD: Add clean low band back after all nonlinear processing ==========
@@ -4300,6 +4471,7 @@ void PluginProcessor::resetDSPState()
     // Force filter coefficient update on next processBlock by invalidating cache
     lastHighPassFreq = -1.0f;
     lastToneFreq = -1.0f;
+    lastToneLowFreq = -1.0f;
 }
 
 void PluginProcessor::updateCleanBoostCoefficients(float depth, double sampleRate)
