@@ -68,10 +68,14 @@ namespace DriveTaper
         return t * t * (3.0f - 2.0f * t);
     }
 
+    // A whole number of steps, from exp2 in double: platforms' float exp2 differ by an ulp,
+    // and a fractional count that far apart moves a quantiser edge (the Bit Crusher golden
+    // failed on Linux and macOS against a Windows reference).
     inline float bitCrushSteps(float amount) noexcept
     {
-        return DSPConstants::BIT_CRUSH_STEPS
-             * std::exp2(DSPConstants::BIT_CRUSH_EXTRA_OCTAVES * (1.0f - juce::jlimit(0.0f, 100.0f, amount) / 100.0f));
+        const double octaves = static_cast<double>(DSPConstants::BIT_CRUSH_EXTRA_OCTAVES)
+                             * (1.0 - static_cast<double>(juce::jlimit(0.0f, 100.0f, amount)) / 100.0);
+        return static_cast<float>(std::round(static_cast<double>(DSPConstants::BIT_CRUSH_STEPS) * std::exp2(octaves)));
     }
 
     inline float diodeDepth(float amount) noexcept

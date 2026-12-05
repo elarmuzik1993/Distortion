@@ -10887,6 +10887,11 @@ void DriveTaperTests::runTest()
     beginTest("Curve settings follow the knob");
     expectWithinAbsoluteError(DriveTaper::bitCrushSteps(0.0f), 4096.0f, 1.0e-2f);
     expectEquals(DriveTaper::bitCrushSteps(100.0f), 32.0f);
+    // Whole numbers, so every platform's exp2 lands on the same quantiser: a fraction one
+    // ulp apart moved a quantiser edge and failed the Bit Crusher golden on Linux and macOS.
+    for (float a = 0.0f; a <= 100.0f; a += 0.37f)
+        expectEquals(DriveTaper::bitCrushSteps(a), std::round(DriveTaper::bitCrushSteps(a)),
+                     "steps at " + juce::String(a));
     expectEquals(DriveTaper::diodeDepth(0.0f), 0.0f);
     expectWithinAbsoluteError(DriveTaper::diodeDepth(100.0f), 0.3f, 1.0e-6f);
 
