@@ -10783,4 +10783,68 @@ void AutoGainLevelTests::runTest()
     }
 }
 
+//==============================================================================
+void ClipPolarityTests::runTest()
+{
+    // Level of the fundamental of a steady ~100 Hz sine at -12 dBFS, drive 20, relative
+    // to the input's, after a 0.5 s warm-up. A wet path in the wrong polarity cancels
+    // the dry signal it is summed with: the Decimator's fundamental fell 16 dB at global
+    // Mix 50% and up to 69 dB with Sub Guard at the tone's frequency.
+    auto fundamentalGain = [](int clipType, float globalMix, float subGuardHz)
+    {
+        constexpr double sr = 44100.0;
+        constexpr int block = 512, N = 16384;
+        PluginProcessor p;
+        p.seedNoiseForTesting(1);
+        p.setRateAndBufferSizeDetails(sr, block);
+        p.prepareToPlay(sr, block);
+        setParameter(p.parameters, "globalMix", globalMix);
+        setParameter(p.parameters, "distMix", 100.0f);
+        setParameter(p.parameters, "subGuardFreq", subGuardHz);
+        setParameter(p.parameters, "clipType", static_cast<float>(clipType));
+        setParameter(p.parameters, "distortionAmount", 20.0f);
+        p.prepareToPlay(sr, block);
+
+        const int bin = measure::coherentBin(100.0, sr, N);
+        const double amp = std::pow(10.0, -12.0 / 20.0);
+        const int warm = static_cast<int>(sr / 2);
+        std::vector<float> capture(static_cast<size_t>(N));
+        juce::AudioBuffer<float> buf(2, block);
+        juce::MidiBuffer midi;
+        for (int start = 0; start < warm + N; start += block)
+        {
+            for (int n = 0; n < block; ++n)
+            {
+                const long long idx = start + n;
+                const float s = static_cast<float>(amp * std::sin(juce::MathConstants<double>::twoPi
+                                                   * static_cast<double>((bin * idx) % N) / N));
+                buf.setSample(0, n, s);
+                buf.setSample(1, n, s);
+            }
+            p.processBlock(buf, midi);
+            for (int n = 0; n < block; ++n)
+            {
+                const int c = start + n - warm;
+                if (c >= 0 && c < N)
+                    capture[static_cast<size_t>(c)] = buf.getSample(0, n);
+            }
+        }
+        return measure::analyseTone(capture.data(), N, bin, sr).fundamentalDb + 12.0;
+    };
+
+    beginTest("Global Mix 50% keeps every clip type's fundamental");
+    for (int clip = 0; clip < 7; ++clip)
+    {
+        const double g = fundamentalGain(clip, 50.0f, 0.0f);
+        expect(g > -3.0, "clip " + juce::String(clip) + ": " + juce::String(g, 1) + " dB");
+    }
+
+    beginTest("Sub Guard at the tone's frequency keeps every clip type's fundamental");
+    for (int clip = 0; clip < 7; ++clip)
+    {
+        const double g = fundamentalGain(clip, 100.0f, 100.0f);
+        expect(g > -3.0, "clip " + juce::String(clip) + ": " + juce::String(g, 1) + " dB");
+    }
+}
+
 #endif // JUCE_DEBUG

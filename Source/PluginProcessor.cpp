@@ -507,6 +507,13 @@ float PluginProcessor::applyStudioDistortion(float x, float gain, float drive, i
 
         // Brutal final limiting
         y = juce::jlimit(-0.9f, 0.9f, y);
+
+        // The wrap above is offset by 2, not by the foldback, so inside the fold range
+        // the curve comes out inverted (a small y maps to -y). Flip it back: on its own
+        // the sign is inaudible, but the dry paths summed with the wet one (global Mix,
+        // Distortion Mix, Sub Guard's clean low band) cancelled it: -16 dB at Mix 50%,
+        // up to -69 dB at the Sub Guard crossover (ClipPolarityTests).
+        y = -y;
         break;
     }
     default:  // Fallback: simple tanh

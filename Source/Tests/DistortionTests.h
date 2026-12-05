@@ -1454,6 +1454,15 @@ public:
     void runTest() override;
 };
 
+// Every clip type's wet path keeps the input's polarity, so the dry paths it is summed
+// with (global Mix, Distortion Mix, Sub Guard's clean low band) add to it, not cancel it.
+class ClipPolarityTests : public juce::UnitTest
+{
+public:
+    ClipPolarityTests() : UnitTest("Clip Polarity", TestCategories::DSP) {}
+    void runTest() override;
+};
+
 // DistortionMeasure's analysis (Source/Tools/Measure.h): the bin split on known signals.
 class MeasureAnalysisTests : public juce::UnitTest
 {
@@ -1541,6 +1550,7 @@ inline void registerAllTests()
     static RandomizeTests randomizeTests;
     static MeasureAnalysisTests measureAnalysisTests;
     static AutoGainLevelTests autoGainLevelTests;
+    static ClipPolarityTests clipPolarityTests;
 }
 
 #endif // JUCE_DEBUG
