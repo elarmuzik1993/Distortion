@@ -13,6 +13,7 @@ DistortionMeasure --test drive --out measure              # clip x -24/-12/-6 dB
 DistortionMeasure --test drive --autogain off --out measure
 DistortionMeasure --test lowend --levels -12,-6 --out measure   # clip x Sub Guard x 40-250 Hz tones
 DistortionMeasure --help                                   # tones, levels, drives, Shape, Sub Guard, mixes...
+python scripts/compare_saturn.py --out build-rel/saturn_sweep --sweep   # THD by knob, Sledge vs Saturn 2
 ```
 
 ## Method
@@ -57,9 +58,9 @@ Worst single alias below 15 kHz, dBc (relative to the fundamental; lower is clea
 
 ## Drive curve (1 kHz, 4x)
 
-### The 0.5% true-bypass threshold is a cliff
+### The 0.5% true-bypass threshold is a cliff (fixed)
 
-Below 0.5% Distortion Amount the plugin is bit-clean; at 0.5% the whole chain switches in at
+Fixed by the gentle taper ("Gentle drive" below); this is the "before". Below 0.5% Distortion Amount the plugin is bit-clean; at 0.5% the whole chain switches in at
 full character. With auto-gain off, the first 0.1% of knob travel jumps the level by up to
 16 dB and THD from 0 to several percent:
 
@@ -110,13 +111,59 @@ THD (%) at drive 0.5 / 10 / 50 / 100, auto-gain on:
 | Transformer | 0.1 / 0.2 / 1.7 / 4.9 | 5.2 / 8.1 / 19.1 / 27.5 | 9.2 / 13.1 / 24.9 / 32.4 |
 | Diode | 4.8 / 3.2 / 3.3 / 7.3 | 7.4 / 11.4 / 24.9 / 32.5 | 12.9 / 18.1 / 30.4 / 36.4 |
 
-- **Tube at quiet input does not respond to the knob**: about 4-5% THD from 0.5 to 100%;
-  the knob only changes level there. Its asymmetric bias seems to set a fixed floor of
-  2nd harmonic.
-- **Bit Crusher at quiet input runs backwards** (16.5% at 0.5%, 3.9% at 50%).
+- **Tube at quiet input does not respond to the knob** (fixed): about 4-5% THD from 0.5 to
+  100%. Its two halves had different slopes at zero (1.6 x 0.85 against 1.2 x 0.9), a fixed
+  4.9% of 2nd harmonic at any level.
+- **Bit Crusher at quiet input runs backwards** (fixed): 16.5% at 0.5%, 3.9% at 50%.
 - **Tape is nearly clean below -12 dBFS** whatever the knob says.
 - The first 10% of the knob changes THD little on most types; most of the change is in
   10-50%.
+
+### Gentle drive (fixed)
+
+Distortion Amount now builds up like Saturn 2's drive (design and spike:
+`docs/plans/2026-12-05-gentle-drive-design.md`). In normal mode the drive runs linear in dB
+from a per-clip floor at 0% to today's 4x at 100% (`Source/DriveTaper.h`); below unity the
+output is lifted back; the clip, and the transient tamer with it, fades in from the dry signal
+between 0.5% and 10%; Tube's halves match at zero, Diode's dead zone is continuous and deepens
+with the knob, and the knob sets Bit Crusher's steps. EXTREME keeps the old mapping and curves.
+
+THD (%) at 1 kHz, -18 dBFS, auto-gain on, each Sledge type under its Saturn pair
+(`compare_saturn.py --sweep`; `knob_sweep.csv`, `saturn2_knob.csv`):
+
+| Knob % | 0.5 | 5 | 10 | 20 | 30 | 50 | 70 | 100 |
+|---|---|---|---|---|---|---|---|---|
+| Saturn Heavy Saturation | 1.8 | 2.5 | 3.7 | 7.3 | 13.2 | 28.6 | 40.1 | 45.3 |
+| **Brutal Fuzz** (was 2.1 / 3.9 / 6.9 / 11.0 / 13.8 / 17.5 / 20.2 / 23.5) | 0.0 | 0.5 | 0.8 | 1.2 | 1.8 | 8.7 | 15.5 | 23.5 |
+| Saturn Warm Tube | 1.1 | 1.3 | 1.5 | 2.0 | 2.7 | 5.0 | 8.1 | 14.6 |
+| **Tube Overdrive** (was 4.6 / 4.5 / 4.3 / 4.1 / 4.0 / 4.2 / 5.1 / 7.3) | 0.0 | 0.2 | 0.4 | 0.5 | 0.6 | 1.3 | 2.8 | 7.8 |
+| **Bit Crusher** (was 4.7 / 3.7 / 3.0 / 3.0 / 4.2 / 7.8 / 11.4 / 16.5) | 0.0 | 1.7 | 2.5 | 3.3 | 4.2 | 6.6 | 10.0 | 16.5 |
+| Saturn Warm Tape | 0.1 | 0.1 | 0.2 | 0.2 | 0.4 | 1.4 | 6.0 | 30.4 |
+| **Tape Saturation** | 0.0 | 0.0 | 0.0 | 0.0 | 0.1 | 0.4 | 1.3 | 10.1 |
+| Saturn Warm Transformer | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.7 | 18.1 | 41.6 |
+| **Transformer Saturation** | 0.0 | 0.1 | 0.1 | 0.1 | 0.1 | 0.3 | 2.4 | 15.0 |
+| Saturn Gentle Saturation | 0.1 | 0.1 | 0.1 | 0.2 | 0.3 | 1.2 | 4.8 | 28.8 |
+| **Diode Clipper** | 0.0 | 0.0 | 0.1 | 0.3 | 1.0 | 1.2 | 2.7 | 19.6 |
+| **Decimator** | 0.0 | 0.5 | 0.7 | 1.2 | 2.0 | 5.5 | 12.9 | 31.8 |
+
+- **No cliff.** `DistortionMeasure --test drive` (`drive_curve_gentle.csv`, and
+  `drive_curve_gentle_autogain_off.csv`): THD at 0.5% is 0.00% and the 0.4 -> 0.5% level step
+  0.00 dB on every type, at -24 / -12 / -6 dBFS, auto-gain on or off. A first build left a
+  3.2 dB drop at -6 dBFS with auto-gain off (the tamer compressed the clip's dry share); the
+  tamer now fades in with the clip.
+- **More touch.** At knob 50, Tape's THD is 22x higher at -6 dBFS than at -18, against 5x
+  before: the knob sets less of the sound and playing harder more.
+- **The top is unchanged**: 100% gives today's drive, within 0.5% THD (Tube and Diode differ
+  slightly, from their curve fixes).
+- **Still open:**
+  - Tube still leads with the 3rd harmonic at mid settings (Saturn's Warm Tube leads with the
+    2nd).
+  - Sledge's 100% is milder than Saturn's (Tape 10% against 30% at -18 dBFS).
+  - With auto-gain off, each clip's own gain (up to about +12 dB on Diode) now arrives across
+    the first 10%. On a hot input it reaches the output limiter there (Diode at -12 dBFS: 8%
+    THD at 10%, mostly the limiter).
+  - Decimator at 100% still folds its fundamental away on hot input (189% THD at -12 dBFS, as
+    before).
 
 ## Low end (40-250 Hz, Sub Guard)
 
@@ -336,8 +383,9 @@ Listening: the renders (`build-rel/saturn_compare/audio/`, not committed) are na
 - Listen to the Saturn renders; decide whether Tube should lead with the 2nd harmonic,
   whether the tamer should sit out of the drive's level path (touch sensitivity), and
   whether Diode's top end is character or a fault.
-- Decide the fixes: the drive taper at the bottom of the knob, ADAA or 8x for Brutal Fuzz /
-  Diode / Tape (Saturn's numbers say both are reachable).
+- Listen to the gentle drive in a host (Tube and Diode at 1-30% differ most from before) and
+  settle the per-clip floors (`DRIVE_FLOOR_DB`).
+- Decide ADAA or 8x for Brutal Fuzz / Diode / Tape (Saturn's numbers say it is reachable).
 - Low end: decide whether Tube and Tape should get a "Warm"-style bass tilt (Saturn's lift
   and lighter bass distortion) and Transformer its low-frequency push, or stay flat with
   Sub Guard as the only low-end control. Listen to the Decimator fix (Sub Guard on, Mix

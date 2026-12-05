@@ -14,6 +14,10 @@ With --freqs, steps 3-4 are replaced by low tones: THD and fundamental gain of e
 -12 / -6 dBFS, Sledge with Sub Guard off (a single full-range stage, like Saturn's one band)
 and at its 60 Hz default. Writes lowend.csv and lowend.md.
 
+With --sweep, THD by knob position on a 1 kHz sine at -24 / -18 / -12 / -6 dBFS: every Sledge
+clip type (Sub Guard off) and every paired Saturn style. Writes knob_sweep.csv,
+saturn2_knob.csv and sweep.md (Distortion Amount's build-up against Saturn's).
+
 The analysis mirrors Source/Tools/Measure.h (tone on an odd FFT bin, rectangular window, so
 every product lands on one bin and is named harmonic or alias). Results and method:
 docs/MEASUREMENTS.md. Runs both plugins in-process through Spotify's pedalboard, so it needs
@@ -24,6 +28,7 @@ Saturn 2 installed and licensed on this machine, and a Release build of Sledge's
       --di riff.wav --di take2.wav:30:30           # file[:start s[:length s]], 44.1 kHz
   python scripts/compare_saturn.py --out build-rel/saturn_compare --summary   # tables again
   python scripts/compare_saturn.py --out build-rel/saturn_lowend --freqs 40,50,60,80,100,125,160,200,250
+  python scripts/compare_saturn.py --out build-rel/saturn_sweep --sweep
 """
 
 import argparse
@@ -60,6 +65,11 @@ MATCH_DB = -12.0
 LEVELS_DB = (-24.0, -12.0, -6.0)
 LOW_LEVELS_DB = (-12.0, -6.0)
 SUB_GUARD_MAX_HZ = 200.0  # subGuardFreq runs 0..200 Hz with skew 0.5
+CLIPS = ["Brutal Fuzz", "Tube Overdrive", "Bit Crusher", "Tape Saturation", "Transformer Saturation",
+         "Diode Clipper", "Decimator"]
+SWEEP_KNOBS = (0, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100)
+SWEEP_SHOW = (0.5, 5, 10, 20, 30, 50, 70, 100)
+SWEEP_LEVELS_DB = (-24.0, -18.0, -12.0, -6.0)
 BANDS = [(20, 100), (100, 300), (300, 1000), (1000, 3000), (3000, 6000), (6000, 12000), (12000, 20000)]
 METER = pyln.Meter(SR)
 
@@ -106,13 +116,13 @@ def load_sledge(path):
     p.raw_state = sledge_state.without_profile(p.raw_state)
     run(p, np.zeros(SR // 4))
     assert 'namProfilePath=""' in sledge_state.inner_xml(p.raw_state), "a NAM profile is still loaded"
+    # At 100%: lower on the knob the gentle taper leaves both nearly clean.
     thd = []
     for clip in ("Brutal Fuzz", "Tube Overdrive"):
-        set_sledge(p, clip, 50)
+        set_sledge(p, clip, 100)
         thd.append(tone(p, 1000, -12.0)["thd"])
     assert abs(thd[0] - thd[1]) > 1.0, f"the clip type has no effect: {thd}"
-    log(f"Sledge plays clip types (drive 50, -12 dBFS: Brutal Fuzz {thd[0]:.1f}%, Tube {thd[1]:.1f}% THD; "
-        "DistortionMeasure: 26.3 / 10.0)")
+    log(f"Sledge plays clip types (drive 100, -12 dBFS: Brutal Fuzz {thd[0]:.1f}%, Tube {thd[1]:.1f}% THD)")
     return p
 
 
@@ -321,6 +331,50 @@ def lowend_summary(out):
     print(text)
 
 
+def sweep(args):
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    sledge, saturn = load_sledge(args.sledge), load_saturn(args.saturn)
+    fields = ["type", "knob", "level_dbfs", "thd_pct", "gain_db", "h2_dbc", "h3_dbc"]
+    for name, p, kinds, setter in (("knob_sweep.csv", sledge, CLIPS, lambda c, k: set_sledge(sledge, c, k)),
+                                   ("saturn2_knob.csv", saturn, [s for _, s in PAIRS],
+                                    lambda s, k: set_saturn(saturn, s, k / 100.0))):
+        rows = []
+        for kind in kinds:
+            for k in SWEEP_KNOBS:
+                setter(kind, k)
+                for lvl in SWEEP_LEVELS_DB:
+                    t = tone(p, 1000, lvl)
+                    rows.append(dict(type=kind, knob=k, level_dbfs=lvl, thd_pct=round(t["thd"], 3),
+                                     gain_db=round(t["gain"], 2), h2_dbc=round(t["harm"][2], 1),
+                                     h3_dbc=round(t["harm"][3], 1)))
+            log(f"{kind} swept")
+        with open(out / name, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=fields)
+            w.writeheader()
+            w.writerows(rows)
+
+
+def sweep_summary(out, level=-18.0):
+    def load(name):
+        d = defaultdict(dict)
+        for r in csv.DictReader(open(out / name)):
+            if float(r["level_dbfs"]) == level:
+                d[r["type"]][float(r["knob"])] = float(r["thd_pct"])
+        return d
+    sledge, saturn = load("knob_sweep.csv"), load("saturn2_knob.csv")
+    pair = dict(PAIRS)
+    lines = [f"### THD (%) at 1 kHz, {level:.0f} dBFS, by knob position (each Sledge type under its Saturn pair)", "",
+             "| | " + " | ".join(f"{k:g}" for k in SWEEP_SHOW) + " |", "|---|" + "---|" * len(SWEEP_SHOW)]
+    for clip in CLIPS:
+        if clip in pair:
+            lines.append(f"| Saturn {pair[clip]} | " + " | ".join(f"{saturn[pair[clip]][k]:.1f}" for k in SWEEP_SHOW) + " |")
+        lines.append(f"| **{clip}** | " + " | ".join(f"{sledge[clip][k]:.1f}" for k in SWEEP_SHOW) + " |")
+    text = "\n".join(lines) + "\n"
+    (out / "sweep.md").write_text(text, encoding="utf-8")
+    print(text)
+
+
 def summary(out):
     tones = list(csv.DictReader(open(out / "tones.csv")))
     dis = list(csv.DictReader(open(out / "di.csv")))
@@ -371,7 +425,14 @@ def main():
     ap.add_argument("--saturn", default=str(SATURN))
     ap.add_argument("--summary", action="store_true", help="only print the tables from an earlier run")
     ap.add_argument("--freqs", help="low tones instead of the 1 kHz / DI run, e.g. 40,50,60,80,100")
+    ap.add_argument("--sweep", action="store_true",
+                    help="THD by knob position instead: every Sledge clip type and every paired Saturn style")
     args = ap.parse_args()
+    if args.sweep:
+        if not args.summary:
+            sweep(args)
+        sweep_summary(Path(args.out))
+        return
     if args.freqs:
         if not args.summary:
             lowend(args)
