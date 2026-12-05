@@ -5,6 +5,12 @@ namespace diag
 {
     struct Report
     {
+        // The server (supabase/functions/report) keeps 4,000 characters of the message
+        // and refuses, with 413, a body over 16,384 characters. The body is ASCII (JUCE
+        // writes every other character as \uXXXX), so characters and bytes are one.
+        static constexpr int maxMessageChars = 4000;
+        static constexpr int maxBodyBytes    = 16384;
+
         int           schema = 1;
         juce::String  trigger;          // "user" | "auto"
         juce::String  installId;
@@ -35,8 +41,32 @@ namespace diag
             o->setProperty ("totalBlocks",     (juce::int64) totalBlocks);  // juce::var stores int64; counter won't realistically exceed INT64_MAX
             o->setProperty ("message",       message);
             o->setProperty ("createdUtc",    createdUtc);
-            return juce::JSON::toString (juce::var (o.get()));
+            // One line: the store writes files with CRLF endings, which would grow a
+            // multi-line body after fitMessage() measured it.
+            return juce::JSON::toString (juce::var (o.get()), /*allOnOneLine*/ true);
         }
+
+        // Keeps the first maxMessageChars of the message, then shortens it further until
+        // the body fits maxBodyBytes: a non-ASCII character takes 6 or 12 bytes once
+        // escaped, so 4,000 of them can be three times too big. Never splits a character.
+        void fitMessage()
+        {
+            message = message.substring (0, maxMessageChars);
+            if (fits())
+                return;
+
+            const auto full = message;
+            int lo = 0, hi = full.length();   // the longest fitting length lies in [lo, hi)
+            while (hi - lo > 1)
+            {
+                const int mid = (lo + hi) / 2;
+                message = full.substring (0, mid);
+                (fits() ? lo : hi) = mid;
+            }
+            message = full.substring (0, lo);
+        }
+
+        bool fits() const { return toJson().getNumBytesAsUTF8() <= (size_t) maxBodyBytes; }
 
         static Report fromJson (const juce::String& json, bool& ok)
         {

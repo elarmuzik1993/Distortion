@@ -646,6 +646,63 @@ public:
         bool ok2 = true;
         diag::Report::fromJson ("not json {", ok2);
         expect (! ok2, "garbage should set ok=false");
+
+        // The server refuses a body over 16,384 characters (413) and keeps only the first
+        // 4,000 of the message. JUCE writes non-ASCII as \uXXXX (an emoji is two of them),
+        // so a 4,000-character message can still be three times too big.
+        beginTest ("the body is one line");
+        expect (! r.toJson().containsAnyOf ("\r\n"),
+                "a multi-line body grows when the store writes it with CRLF endings");
+
+        beginTest ("fitMessage keeps 4000 characters of a long message");
+        {
+            diag::Report big = r;
+            big.message = juce::String::repeatedString ("a", 9000);
+            big.fitMessage();
+            expectEquals (big.message.length(), diag::Report::maxMessageChars);
+            expect (big.toJson().getNumBytesAsUTF8() <= (size_t) diag::Report::maxBodyBytes,
+                    "body over the server's limit");
+        }
+
+        beginTest ("fitMessage keeps an emoji message under the server's limit");
+        {
+            diag::Report big = r;
+            juce::String emoji;
+            emoji << juce::String::charToString ((juce_wchar) 0x1F525);   // two \u escapes each
+            big.message = juce::String::repeatedString (emoji, 4000);
+            big.fitMessage();
+            const auto bytes = (int) big.toJson().getNumBytesAsUTF8();
+            expect (bytes <= diag::Report::maxBodyBytes, "body " + juce::String (bytes) + " bytes");
+            expect (bytes > diag::Report::maxBodyBytes - 16,
+                    "trimmed more than needed: " + juce::String (bytes) + " bytes");
+            expect (big.message.isNotEmpty() && big.message.containsOnly (emoji),
+                    "trimming split a character");
+            // JUCE's parser reads each \u escape as its own character (no surrogate
+            // pairing), so compare the escapes the server's JSON.parse will join.
+            const auto body = big.toJson();
+            bool ok3 = false;
+            diag::Report::fromJson (body, ok3);
+            expect (ok3, "trimmed body does not parse");
+            int pairs = 0;
+            for (int i = body.indexOf ("\\ud83d\\udd25"); i >= 0; i = body.indexOf (i + 1, "\\ud83d\\udd25"))
+                ++pairs;
+            expectEquals (pairs, big.message.length(), "an emoji lost half of its surrogate pair");
+        }
+
+        beginTest ("fitMessage leaves a short message alone");
+        {
+            diag::Report small = r;
+            small.fitMessage();
+            expectEquals (small.message, r.message);
+        }
+
+        beginTest ("compose fits the message");
+        {
+            auto c = diag::ReportComposer::compose ("user", juce::String::repeatedString ("b", 5000),
+                                                    {}, 48000.0, 256,
+                                                    juce::AudioProcessor::wrapperType_VST3, "id");
+            expectEquals (c.message.length(), diag::Report::maxMessageChars);
+        }
     }
 };
 
@@ -700,6 +757,62 @@ public:
         auto fresh = store.enqueue (r);   // enqueue() runs prune(), which should drop `old`
         expect (! old.existsAsFile(),   "stale file should be pruned by age cap");
         expect (fresh.existsAsFile(),   "fresh file should survive age cap");
+
+        beginTest ("prune drops auto reports before user reports");
+        {
+            for (auto& g : store.listPending()) store.remove (g);
+            diag::Report user; user.trigger = "user"; user.message = "keep";
+            juce::Array<juce::File> users;
+            for (int i = 0; i < 3; ++i)
+            {
+                users.add (store.enqueue (user));
+                // Oldest first, so an age-ordered prune would take these.
+                users.getLast().setLastModificationTime (juce::Time::getCurrentTime()
+                                                         - juce::RelativeTime::hours (10 - i));
+            }
+            for (int i = 0; i < diag::ReportStore::maxFiles + 5; ++i)
+                store.enqueue (r);   // auto
+            expectEquals (store.listPending().size(), diag::ReportStore::maxFiles);
+            for (auto& u : users)
+                expect (u.existsAsFile(), "a user report was pruned while auto reports remained");
+        }
+
+        beginTest ("prune drops the oldest user reports once no auto report is left");
+        {
+            for (auto& g : store.listPending()) store.remove (g);
+            diag::Report user; user.trigger = "user";
+            auto oldest = store.enqueue (user);
+            oldest.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::hours (1));
+            for (int i = 0; i < diag::ReportStore::maxFiles; ++i)
+                store.enqueue (user);
+            expectEquals (store.listPending().size(), diag::ReportStore::maxFiles);
+            expect (! oldest.existsAsFile(), "the oldest user report should go first");
+        }
+
+        beginTest ("update rewrites a pending report in place");
+        {
+            for (auto& g : store.listPending()) store.remove (g);
+            diag::Report a; a.trigger = "auto"; a.nonFiniteBlocks = 1;
+            auto queued = store.enqueue (a);
+            a.nonFiniteBlocks = 7;
+            expect (store.update (queued, a), "update failed");
+            expectEquals (store.listPending().size(), 1);
+            bool ok = false;
+            auto back = diag::Report::fromJson (queued.loadFileAsString(), ok);
+            expect (ok, "updated file does not parse");
+            expectEquals ((int) back.nonFiniteBlocks, 7);
+        }
+
+        beginTest ("update leaves a claimed report alone");
+        {
+            for (auto& g : store.listPending()) store.remove (g);
+            diag::Report a; a.trigger = "auto";
+            auto queued = store.enqueue (a);
+            auto held = store.claim (queued);
+            expect (! store.update (queued, a), "updated a report a drainer holds");
+            expect (! queued.existsAsFile(), "update re-created a claimed report (it would send twice)");
+            store.remove (held);
+        }
 
         tmp.deleteRecursively();
     }
@@ -763,11 +876,11 @@ public:
 
 struct FakeTransport : diag::ITransport
 {
-    int calls = 0; bool succeed = true; juce::StringArray bodies;
+    int calls = 0; bool succeed = true; int failStatus = 0; juce::StringArray bodies;
     diag::TransportResult post (const juce::String&, const juce::String& body, int) override
     {
         ++calls; bodies.add (body);
-        return { succeed, succeed ? 200 : 0 };
+        return { succeed, succeed ? 200 : failStatus };
     }
 };
 
@@ -834,6 +947,33 @@ public:
             expectEquals (tx.calls, 1);
             expect (tx.bodies[0].contains ("keepme"), "the sent report was not the user report");
             expectEquals (store.listPending().size(), 0);    // auto purged, user sent → queue empty
+        }
+
+        // A report the server refuses as malformed (400) or too big (413) would be refused
+        // again on every launch and hold a place in the queue for 30 days.
+        for (const int status : { 400, 413 })
+        {
+            beginTest ("a report refused " + juce::String (status) + " is dropped");
+            auto dir = tmp.getChildFile (juce::Uuid().toString()); dir.createDirectory();
+            diag::ReportStore store (dir);
+            diag::Report r; r.trigger = "user"; store.enqueue (r);
+            FakeTransport tx; tx.succeed = false; tx.failStatus = status;
+            diag::ReportSender sender (store, tx, "https://example.test/r");
+            expectEquals (sender.drainOnce (10), 0, "a refused report counted as sent");
+            expectEquals (store.listPending().size(), 0, "refused report kept for retry");
+            expectEquals (dir.findChildFiles (juce::File::findFiles, false, "*.sending").size(), 0);
+        }
+
+        for (const int status : { 429, 500, 0 })
+        {
+            beginTest ("a report answered " + juce::String (status) + " stays queued");
+            auto dir = tmp.getChildFile (juce::Uuid().toString()); dir.createDirectory();
+            diag::ReportStore store (dir);
+            diag::Report r; r.trigger = "user"; store.enqueue (r);
+            FakeTransport tx; tx.succeed = false; tx.failStatus = status;
+            diag::ReportSender sender (store, tx, "https://example.test/r");
+            sender.drainOnce (10);
+            expectEquals (store.listPending().size(), 1, "a retryable report was lost");
         }
 
         tmp.deleteRecursively();
@@ -1004,6 +1144,128 @@ public:
             store.recoverStaleClaims();
             expect (store.listPending().size() >= 1,
                     "anomalies with consent ON should queue an auto report");
+            dir.deleteRecursively();
+        }
+
+        // A host that crashes never runs the destructor, so the report waits on disk
+        // from the first bad block; teardown only refreshes its counts.
+        beginTest ("the auto report is queued at the first bad block and updated at teardown");
+        {
+            auto dir = juce::File::createTempFile ("diagfirst");
+            dir.deleteFile(); dir.createDirectory();
+            FakeTransport tx; tx.succeed = false;
+            {
+                PluginProcessor p;
+                p.initDiagnosticsForTesting (dir, tx);
+                p.setBugReportsEnabled (true);
+                p.prepareToPlay (48000.0, 64);
+                juce::AudioBuffer<float> buf (2, 64); juce::MidiBuffer midi; buf.clear();
+
+                p.pollDiagnostics();
+                expectEquals (diag::ReportStore (dir).listPending().size(), 0,
+                              "queued a report with nothing wrong");
+
+                buf.setSample (0, 0, std::numeric_limits<float>::quiet_NaN());
+                p.processBlock (buf, midi);
+                p.pollDiagnostics();
+                auto pending = diag::ReportStore (dir).listPending();
+                expectEquals (pending.size(), 1, "no report after the first bad block");
+
+                buf.clear();
+                buf.setSample (0, 0, std::numeric_limits<float>::quiet_NaN());
+                p.processBlock (buf, midi);
+                p.pollDiagnostics();
+                expectEquals (diag::ReportStore (dir).listPending().size(), 1,
+                              "a second bad block queued a second report");
+            }
+            diag::ReportStore store (dir);
+            store.recoverStaleClaims();
+            auto pending = store.listPending();
+            expectEquals (pending.size(), 1, "teardown queued another report instead of updating");
+            bool ok = false;
+            auto r = diag::Report::fromJson (pending[0].loadFileAsString(), ok);
+            expect (ok, "auto report does not parse");
+            expectEquals (r.trigger, juce::String ("auto"));
+            expectEquals ((int) r.nonFiniteBlocks, 2, "teardown did not refresh the counts");
+            dir.deleteRecursively();
+        }
+
+        beginTest ("consent OFF: the first bad block queues nothing");
+        {
+            auto dir = juce::File::createTempFile ("diagfirstoff");
+            dir.deleteFile(); dir.createDirectory();
+            FakeTransport tx; tx.succeed = false;
+            {
+                PluginProcessor p;
+                p.initDiagnosticsForTesting (dir, tx);
+                p.setBugReportsEnabled (false);
+                p.prepareToPlay (48000.0, 64);
+                juce::AudioBuffer<float> buf (2, 64); juce::MidiBuffer midi; buf.clear();
+                buf.setSample (0, 0, std::numeric_limits<float>::quiet_NaN());
+                p.processBlock (buf, midi);
+                p.pollDiagnostics();
+                expectEquals (diag::ReportStore (dir).listPending().size(), 0);
+            }
+            dir.deleteRecursively();
+        }
+
+        beginTest ("a blank user report is not queued");
+        {
+            auto dir = juce::File::createTempFile ("diagblank");
+            dir.deleteFile(); dir.createDirectory();
+            FakeTransport tx; tx.succeed = false;
+            {
+                PluginProcessor p;
+                p.initDiagnosticsForTesting (dir, tx);
+                auto f = p.submitUserReport ("  \n\t ");
+                expect (f == juce::File(), "a blank report was queued");
+                expect (p.userReportStatus (f) == PluginProcessor::UserReportStatus::notSaved);
+            }
+            expectEquals (diag::ReportStore (dir).listPending().size(), 0);
+            dir.deleteRecursively();
+        }
+
+        // What the dialog shows after Send: the drain runs on a background thread,
+        // so wait for it to leave "sending".
+        const auto settle = [] (PluginProcessor& p, const juce::File& f)
+        {
+            auto status = p.userReportStatus (f);
+            for (int i = 0; i < 500 && status == PluginProcessor::UserReportStatus::sending; ++i)
+            {
+                juce::Thread::sleep (10);
+                status = p.userReportStatus (f);
+            }
+            return status;
+        };
+
+        beginTest ("a user report that reaches the server reads Sent");
+        {
+            auto dir = juce::File::createTempFile ("diagsent");
+            dir.deleteFile(); dir.createDirectory();
+            FakeTransport tx;
+            {
+                PluginProcessor p;
+                p.initDiagnosticsForTesting (dir, tx);
+                auto f = p.submitUserReport ("it hums");
+                expect (f != juce::File(), "report not queued");
+                expect (settle (p, f) == PluginProcessor::UserReportStatus::sent);
+            }
+            expectEquals (diag::ReportStore (dir).listPending().size(), 0);
+            dir.deleteRecursively();
+        }
+
+        beginTest ("a user report that cannot be sent reads Saved and stays queued");
+        {
+            auto dir = juce::File::createTempFile ("diagsaved");
+            dir.deleteFile(); dir.createDirectory();
+            FakeTransport tx; tx.succeed = false;
+            {
+                PluginProcessor p;
+                p.initDiagnosticsForTesting (dir, tx);
+                auto f = p.submitUserReport ("it hums");
+                expect (settle (p, f) == PluginProcessor::UserReportStatus::saved);
+            }
+            expectEquals (diag::ReportStore (dir).listPending().size(), 1);
             dir.deleteRecursively();
         }
     }

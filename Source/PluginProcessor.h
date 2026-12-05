@@ -231,7 +231,19 @@ public:
     bool  areBugReportsEnabled() const noexcept { return bugReportsEnabled.load(); }
     void  setBugReportsEnabled (bool on) noexcept { bugReportsEnabled.store (on); }
     // Always sends (the Send action IS the consent); does NOT check bugReportsEnabled.
-    void  submitUserReport (const juce::String& message);
+    // Returns the queued report, or {} when the message is blank or nothing was written.
+    juce::File submitUserReport (const juce::String& message);
+
+    // What the Report a Bug dialog shows for the file submitUserReport returned:
+    // gone from the queue = sent; still queued while a drain runs = sending;
+    // still queued after = saved, sent at a later launch.
+    enum class UserReportStatus { notSaved, sending, sent, saved };
+    UserReportStatus userReportStatus (const juce::File& report) const;
+
+    // Queues the session's auto report at the first bad block, so a host that crashes
+    // still leaves it on disk; teardown only refreshes its counts. The timer calls this
+    // (message thread); public so tests can run it without a message loop.
+    void  pollDiagnostics();
     diag::DiagnosticsSink& diagnosticsSink() noexcept { return sink; }
 
     // Test seam: redirect the report pipeline to a custom dir + transport (no network,
@@ -412,8 +424,15 @@ private:
     std::unique_ptr<diag::PingSender>   pingSender;                   // launch-ping companion (USE-53)
     juce::String                        installId;
 
+    // The auto report queued by pollDiagnostics(). The lock covers the Linux case where
+    // the timer runs on JUCE's own thread alongside the destructor's final update.
+    juce::File                          autoReportFile;
+    bool                                autoReportTried = false;
+    juce::CriticalSection               autoReportLock;
+
     void buildReportPipeline (const juce::File& dir, diag::ITransport& transport);
-    void enqueueAndComposeReport (const juce::String& trigger, const juce::String& message);
+    diag::Report composeReport (const juce::String& trigger, const juce::String& message) const;
+    juce::File enqueueAndComposeReport (const juce::String& trigger, const juce::String& message);
 
     // Clean Boost helpers
     void updateCleanBoostCoefficients(float depth, double sampleRate);

@@ -46,6 +46,10 @@ namespace diag
                 store.remove (claimed);
                 ++sent;
             }
+            else if (isRefusal (res.statusCode))
+            {
+                store.remove (claimed);   // would be refused on every launch for 30 days
+            }
             else
             {
                 store.revert (claimed);   // keep for next launch
@@ -56,11 +60,11 @@ namespace diag
 
     void ReportSender::requestDrain (bool allowAutoReports)
     {
-        if (! isThreadRunning())
-        {
-            drainAllowsAuto.store (allowAutoReports);
+        drainAllowsAuto.store (allowAutoReports);
+        if (isThreadRunning())
+            drainAgain.store (true);
+        else
             startThread();
-        }
     }
 
     void ReportSender::run()
@@ -71,7 +75,13 @@ namespace diag
             return;
 
         store.recoverStaleClaims();
-        drainOnce (maxSendsPerLaunch, drainAllowsAuto.load());
+        int budget = maxSendsPerLaunch;
+        do
+        {
+            drainAgain.store (false);
+            budget -= drainOnce (budget, drainAllowsAuto.load());
+        }
+        while (drainAgain.load() && budget > 0 && ! threadShouldExit());
         lock.exit();
     }
 }

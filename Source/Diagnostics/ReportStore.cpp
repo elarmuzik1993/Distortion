@@ -21,9 +21,19 @@ namespace diag
     juce::File ReportStore::enqueue (const Report& r)
     {
         auto f = dir.getChildFile (juce::Uuid().toString() + ".json");
-        f.replaceWithText (r.toJson());
+        const bool written = f.replaceWithText (r.toJson());
         prune();
-        return f;
+        return written && f.existsAsFile() ? f : juce::File();
+    }
+
+    bool ReportStore::update (const juce::File& pending, const Report& r)
+    {
+        const auto claimed = claim (pending);
+        if (! claimed.existsAsFile())
+            return false;
+        const bool written = claimed.replaceWithText (r.toJson());
+        revert (claimed);
+        return written;
     }
 
     juce::Array<juce::File> ReportStore::listPending() const
@@ -65,9 +75,25 @@ namespace diag
             if (f.getLastModificationTime() < cutoff)
                 f.deleteFile();
 
-        // Count cap (drop oldest)
+        // Count cap: auto reports first, oldest first. A file that does not parse
+        // counts as auto: it can never be a report someone wrote.
         files = listPending();
-        for (int i = 0; i < files.size() - maxFiles; ++i)
-            files[i].deleteFile();
+        int excess = files.size() - maxFiles;
+        if (excess <= 0)
+            return;
+
+        juce::Array<juce::File> users;
+        for (auto& f : files)
+        {
+            bool ok = false;
+            const auto r = Report::fromJson (f.loadFileAsString(), ok);
+            if (ok && r.trigger == "user")
+                users.add (f);
+            else if (excess > 0 && f.deleteFile())
+                --excess;
+        }
+        for (int i = 0; i < users.size() && excess > 0; ++i)
+            if (users[i].deleteFile())
+                --excess;
     }
 }
