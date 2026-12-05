@@ -9,17 +9,17 @@
   taper with a 0.5-10% fade-in and knob-following Tube / Diode / Bit Crusher curves
   (`Source/DriveTaper.h`, design `docs/plans/2026-12-05-gentle-drive-design.md`). State version 5
   migrates old sessions and presets to the same drive. Owner listened in a DAW and approved it.
+  Also: a fast LFO on Tone no longer clicks (the cutoff glides, `runToneFilter`; not yet heard).
 - Measurements: `docs/MEASUREMENTS.md` (`DistortionMeasure`, `scripts/compare_saturn.py --sweep`).
-- `verify.sh` passes 2026-12-05 (Windows, 7105 assertions). Report backend live since 2026-11-30.
+- `verify.sh` passes 2026-12-05 (Windows, 7380 assertions). Report backend live since 2026-11-30.
 
 ## Next
-1. EXTREME next (owner's order: normal mode first, done). Brainstorm into `docs/plans/`: what
-   EXTREME and a new EXTREME 2x each do beyond more push (crush, fold, tamer off?), how 2x is
-   switched, and which measured gaps go in: aliasing (ADAA / 8x: Brutal Fuzz, Diode, Tape), Tube's
-   3rd-led harmonics, Saturn's Warm low-end tilt. EXTREME still uses `legacyDrive` and `Voicing{}`.
-2. Owner: should migrated Bit Crusher sessions keep 32 steps (an old 50% now gets ~2 more bits)?
-   Deferred minors: tamer ignores a per-sample LFO; Clean Boost steps 6 dB at 0.5% (auto-gain
-   off); migrated LFO swing / post Shape move; `DriveTaper::voicing()` unused by the processor.
+1. EXTREME next: brainstorm into `docs/plans/` what EXTREME and a new EXTREME 2x do beyond push
+   (crush, fold, tamer off?), how 2x switches, which gaps go in: aliasing (ADAA / 8x), Tube's
+   3rd-led harmonics, Saturn's Warm low-end tilt. EXTREME still uses `legacyDrive`, `Voicing{}`.
+2. Owner: hear a fast LFO on Tone (Tone near the top, Sub Guard on); keep 32 steps for migrated
+   Bit Crusher sessions? Deferred minors: tamer ignores a per-sample LFO; Clean Boost steps 6 dB
+   at 0.5% (auto-gain off); migrated LFO swing / post Shape move; `DriveTaper::voicing()` unused.
 3. Owner: in a host, Report a Bug (Send off until you type) and Randomize (back / forward,
    Mutate; should a preset reset history?).
 4. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
@@ -28,8 +28,8 @@
 
 ## Decisions
 - Sound (owner): normal mode gentle like Saturn 2; EXTREME lo-fi grit; new EXTREME 2x; keep all features.
-- Gentle drive keeps the sound bit-exact at rest: goldens unchanged by ramps; Bit Crusher's steps
-  are cached exactly (a table moved quantiser edges). NAM profiles keep the full tamer.
+- Ramps and glides keep the sound bit-exact at rest (no golden moved). Bit Crusher's quantiser
+  flips rare samples across compilers, so its golden allows 0.5% flips (owner's choice).
 - JUCE stays 7.0.12 with a fetch-time patch (JUCE 8's terms differ; GPL v3). No Developer ID (cost).
 - Merge once all three builds pass (manual dispatch is refused, 403: merge `main` in and push).
   Releases: bump CMake + `installer/Distortion.iss`, add a CHANGELOG section (never edit a
