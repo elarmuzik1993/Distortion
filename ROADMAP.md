@@ -29,10 +29,10 @@ existing UI without a new panel. When in doubt, improve what exists instead of a
 | v2.4 | NAM profiles, Shape, Sub Guard, 31-band EQ | Released 2026-11-03 | |
 | v2.5 | CLIP / NAM switch, EQ end filters, installers | Released 2026-11-25 | |
 | **v2.6** | **Gentle Drive** | **In progress**: code merged, owner checks left | Owner listening and host checks, release host pass |
-| v2.7 | EXTREME 2x (XXX mode): wavefolder, drawable transfer curve | Next: design not started | Design in `docs/plans/`, owner listening |
-| v2.8 | Compare & Mix: A/B, Mid/Side, Delta listen | Planned | Owner checks in a host, sessions and presets unaffected when off |
+| v2.7 | EXTREME 2x (XXX mode): folding voicing, drawable transfer curve | Next: design not started | Design in `docs/plans/`, owner listening |
+| v2.8 | Compare & Mix: A/B, Keep Stereo Width switch, Delta listen | Planned | Owner checks in a host, sessions and presets unaffected when off |
 | v2.9 | Cleaner tone (aliasing, harmonics, low end) | Planned | Measured gains in `docs/MEASUREMENTS.md`, goldens regenerated |
-| v2.10 | Morph & Motion: XY clip blending, envelope follower | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
+| v2.10 | Morph & Motion: clip blending in XY Morph, LFO "Follow" wave | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
 | v2.11 | Curated NAM profiles, out of prototype | Planned | Known NAM issues closed, A2 captures tested |
 | v3.0 | Public launch | Planned | Release checklist passes, DAW matrix filled, launch assets |
 
@@ -78,9 +78,9 @@ EXTREME 2x, called **XXX mode** (owner decision).
 - [ ] Decide which tone gaps (see v2.9) belong here instead.
 
 **Wavefolder** (XXX's signature sound; seen in Trash 2, Kilohearts Distort, Output Thermal)
-- [ ] A folder stage after the clip: past the threshold the wave folds back instead of
-      flattening, so harder playing adds new, metallic overtones rather than just more square.
-      Fold amount follows Drive; symmetry (even vs odd folds) is a knob or a fixed voicing.
+- [ ] Part of XXX's voicing, **with no control of its own**: past the threshold the wave folds
+      back instead of flattening, so harder playing adds new, metallic overtones rather than
+      just more square. Fold amount follows Drive; symmetry is fixed per clip type.
 - [ ] Folding aliases far more than clipping: ADAA for the folder from the start, measured with
       `DistortionMeasure --test aliasing` at 4x.
 - [ ] Level: auto-gain holds loudness as folds stack up; the soft clipper and limiter still bound it.
@@ -96,6 +96,10 @@ EXTREME 2x, called **XXX mode** (owner decision).
       support, like the EQ shapes.
 - [ ] Tests: identity curve is transparent; a drawn curve matches the shaper's output; no click
       while drawing or automating; `DistortionUiSnapshot` mode for the editor.
+- [ ] Kept against the "do a few things well" rule (owner): it reuses the EQ's drawing
+      gesture, so it adds an overlay but no new way of working.
+
+**Both modes**
 - [ ] Move EXTREME off `legacyDrive` and `Voicing{}` onto the `DriveTaper` model, keeping old
       EXTREME sessions sounding the same (state migration if needed).
 - [ ] NAM profiles under EXTREME / XXX: same push rule as the clip types.
@@ -116,13 +120,14 @@ Three small tools that make judging and placing the distortion easier.
       slot, or one shared).
 - [ ] Undo / redo for every edit, not only rolls (extending `RandomizeHistory`), if it fits.
 
-**Mid/Side mode**
-- [ ] A Stereo / Mid / Side choice for what the drive sees: Mid distorts the centre and leaves
-      the sides clean (keeps a mix's width on buses), Side the opposite. Encode before the
-      input stage, decode before the global Mix, so the dry path is untouched.
-- [ ] Mono and mono-in / stereo-out layouts: the choice is greyed out and behaves as Stereo.
-- [ ] Tests: Stereo is bit-identical to today; Mid with a side-only input passes it unchanged;
-      latency and the dry alignment do not move.
+**Keep stereo width** (Mid/Side, trimmed to one switch)
+- [ ] One Settings switch, off by default: on, only the centre (mid) is distorted and the sides
+      pass clean, so wide pads and stereo 808s keep their width. No Stereo / Mid / Side picker
+      and no "M/S" wording. Encode before the input stage, decode before the global Mix, so the
+      dry path is untouched.
+- [ ] Mono and mono-in / stereo-out layouts: the switch is greyed out and does nothing.
+- [ ] Tests: off is bit-identical to today; on, a side-only input passes unchanged; latency
+      and the dry alignment do not move.
 
 **Delta listen**
 - [ ] A momentary or latched "Δ" button that plays only what Sledge adds (wet minus the
@@ -130,7 +135,7 @@ Three small tools that make judging and placing the distortion easier.
 - [ ] Never saved on in a session; a clear "DELTA" indicator while it plays so it is not left on.
 - [ ] Tests: Delta of a transparent setting is silence; Delta + dry reconstructs the output.
 
-**Exit**: owner checks all three in a host; with A/B unused, Mid/Side on Stereo and Delta off,
+**Exit**: owner checks all three in a host; with A/B unused, Keep Stereo Width off and Delta off,
 sessions, presets and goldens are unchanged.
 
 ## v2.9 — Cleaner tone (Planned)
@@ -154,17 +159,19 @@ bench baseline (see Ongoing).
 
 ## v2.10 — Morph & Motion (Planned)
 
-Two new ways to make the distortion move: blend clip types on an XY pad, and let the playing
-itself drive the controls. Comes after v2.9 so the clippers being blended already alias less.
+Two new ways to make the distortion move, both inside controls that already exist: the XY
+Morph pad also blends clip types, and the LFO gains a wave that follows your playing. No new
+pad, panel or overlay. Comes after v2.9 so the clippers being blended already alias less.
 
-**XY clip blending**
-- [ ] Design in `docs/plans/`: an XY pad whose four corners are clip types, crossfading their
-      outputs (bilinear weights), so the sound sits between e.g. Tube, Tape, Diode and Fuzz.
-      Open questions: a fourth scope overlay mode (Off / XY Morph / Graphic EQ / Clip Blend)
-      or a mode of the existing XY pad; fixed or user-picked corners; whether a NAM profile
-      can be a corner.
-- [ ] Automatable `clipBlendX` / `clipBlendY` parameters and four corner choices; the clip-type
-      selector shows the blend while it is on. State version bump; old sessions open with it off.
+**XY clip blending** (inside XY Morph)
+- [ ] Design in `docs/plans/`: the existing XY Morph pad also crossfades clip types (bilinear
+      weights over four corners), so moving the puck changes the character as well as the
+      six distortion parameters it morphs today, e.g. Tube, Tape, Diode and Fuzz. Open
+      questions: fixed or user-picked corners; whether blending is always on in XY Morph or a
+      right-click option on the pad; how the existing Y axis (Shape) and the blend share it.
+- [ ] The pad position becomes two automatable parameters (it is not one today), plus the four
+      corner choices; the clip-type pill shows the blend while it is on. State version bump; old
+      sessions open with it off.
 - [ ] DSP: run only the corners with weight above zero (up to four clippers in the oversampled
       domain), level-match the corners so the blend does not dip or swell between them, and
       keep every clipper's polarity the same (the Decimator lesson), so blends never cancel.
@@ -173,22 +180,18 @@ itself drive the controls. Comes after v2.9 so the clippers being blended alread
 - [ ] Tests: blend at a corner equals that clip type bit for bit; no click across the pad;
       goldens for a centre blend; `DistortionUiSnapshot` mode for the pad.
 
-**Envelope follower**
-- [ ] Design in `docs/plans/`: a second modulation source next to the LFO, following the input
-      level (attack, release, sensitivity, depth, INV), so playing harder opens Drive, Tone,
-      Shape or Blend; also the clip-blend X / Y above. Open questions: its own panel or a tab
-      shared with the LFO; one target or several; an external sidechain input (a new bus, so
-      it touches the supported channel layouts).
+**Envelope follower** (an LFO wave called **Follow**)
+- [ ] A new entry in the LFO's Wave menu: instead of a shape, the LFO follows the input level,
+      so playing harder opens Drive, Tone, Shape or Blend. It reuses the LFO's Target, Depth and
+      INV; Rate becomes the response speed (fast to slow release). No new panel, no sidechain.
 - [ ] DSP: detector before the drive (on the input, not the tamed signal), smoothed so it never
       steps a filter; per-sample on Drive and Blend like the LFO, glided on Tone and Shape.
-- [ ] LFO and envelope on the same target add within the target's range.
-- [ ] UI: a level meter showing the envelope and where it is pushing the target; knobs it moves
-      pulse as they do for the LFO.
-- [ ] Tests: attack / release times, no zipper on every target, offline render repeats byte for
-      byte; `USER_GUIDE.md` gains an "Envelope" section.
+      SYNC is greyed out on Follow.
+- [ ] Tests: response times, no zipper on every target, offline render repeats byte for byte;
+      the LFO section of `USER_GUIDE.md` explains Follow.
 
-**Exit**: owner approves both by ear; CPU at the pad's centre (four clippers) and with the
-envelope on stays within the bench baseline plus an agreed margin.
+**Exit**: owner approves both by ear; CPU at the pad's centre (four clippers) stays within the
+bench baseline plus an agreed margin; the interface gains no new panel.
 
 ## v2.11 — Curated NAM profiles, out of prototype (Planned)
 
@@ -248,7 +251,7 @@ A release ready to announce widely.
 ## Ideas (not committed to)
 
 - Touch sensitivity: take the transient tamer out of the drive's level path (pairs with the
-  v2.10 envelope follower).
+  v2.10 Follow wave).
 - Clip blending between a clip type and a NAM profile.
 - **Audible sub (owner still thinking)**: harmonics of the sub added above Sub Guard's
   crossover, so 808s carry on phones and laptops (as in MaxxBass / RBass). Fits the audience;
