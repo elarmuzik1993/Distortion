@@ -264,3 +264,4 @@ Cracked-glass / diamond-plate artwork behind the editor. `Resources/ui_texture.p
 - `scripts/`: Python fix scripts and build utilities; `compare_saturn.py` (Sledge vs FabFilter Saturn 2 through pedalboard, drive matched by THD; `sledge_state.py` strips a recalled NAM profile from a host state; results in `docs/MEASUREMENTS.md`).
 - `docs/`: the user guide (`USER_GUIDE.md`, plain-language reference for every control; keep it in step with UI changes), `PRIVACY.md`, design reviews.
 - `RELEASE_CHECKLIST.md`: gated Definition-of-Done for cutting a release.
+- `ROADMAP.md`: versioned milestones (v2.6 to v3.0), the target audience, the "do a few things well" rule and what was decided against. `.agents/STATE.md` holds the next steps toward them; check a new feature idea against the roadmap before planning it.
