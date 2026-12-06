@@ -17,6 +17,11 @@ playing with it (Randomize, XY, drawing). Sledge is a saturation / distortion pl
 an amp sim**: features that pull it toward a guitar rig (cabinet IRs, noise gates, amp chains)
 are out of scope even when competitors have them.
 
+**Do a few things well** (owner, 2026-12-06). Sledge competes with paid saturation plugins by
+being focused and polished, not by having the longest feature list. A new feature must earn its
+place: it serves the audience above, it does not add a new vocabulary to learn, and it fits the
+existing UI without a new panel. When in doubt, improve what exists instead of adding.
+
 ## At a glance
 
 | Version | Theme | Status | Gate to ship |
@@ -28,7 +33,7 @@ are out of scope even when competitors have them.
 | v2.8 | Compare & Mix: A/B, Mid/Side, Delta listen | Planned | Owner checks in a host, sessions and presets unaffected when off |
 | v2.9 | Cleaner tone (aliasing, harmonics, low end) | Planned | Measured gains in `docs/MEASUREMENTS.md`, goldens regenerated |
 | v2.10 | Morph & Motion: XY clip blending, envelope follower | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
-| v2.11 | NAM leaves prototype | Planned | Known NAM issues closed, A2 captures tested |
+| v2.11 | Curated NAM profiles, out of prototype | Planned | Known NAM issues closed, A2 captures tested |
 | v3.0 | Public launch | Planned | Release checklist passes, DAW matrix filled, launch assets |
 
 Versions are minor bumps while sessions stay compatible. Each release bumps `CMakeLists.txt`
@@ -185,9 +190,24 @@ itself drive the controls. Comes after v2.9 so the clippers being blended alread
 **Exit**: owner approves both by ear; CPU at the pad's centre (four clippers) and with the
 envelope on stays within the bench baseline plus an agreed margin.
 
-## v2.11 — NAM leaves prototype (Planned)
+## v2.11 — Curated NAM profiles, out of prototype (Planned)
 
-The NAM engine, browser and CLIP / NAM switch are still labelled *prototype*.
+The NAM engine, browser and CLIP / NAM switch are still labelled *prototype*. Sledge will ship
+a curated set of profiles (owner decision), so most users meet NAM as a few extra sounds, not
+as a format to learn.
+
+**Curated profiles**
+- [ ] Choose the set: full-rig (amp + cab) and pedal captures only, so none needs a cabinet;
+      each picked for 808s, beats and textures, not guitar tone.
+- [ ] Redistribution rights for every file, in writing; check the terms are GPL v3-compatible
+      and add each source to `THIRD-PARTY-NOTICES.md` if its licence asks for a notice.
+- [ ] Ship them in all three installers and archives into the Profiles library (a factory
+      subfolder that updates replace and the uninstaller's keep-my-files rule respects).
+- [ ] Plain names users understand ("Blown Speaker", "Fuzz Pedal"), not gear model numbers.
+- [ ] A **Speaker** EQ shape in `Source/EqShapes.h`, for the rare fizzy profile a user imports
+      themselves (instead of an IR loader).
+
+**Out of prototype**
 
 - [ ] Test A2 captures: the tests load the v0.7.0 container, never the core's `A2.nam`.
 - [ ] Host bypass no longer freezes the resampling island.
@@ -237,5 +257,10 @@ A release ready to announce widely.
 ## Decided against
 
 - **Cabinet / IR loader** and **noise gate** (2026-12-06, owner): they turn Sledge into an amp
-  sim, which is not its audience (see "Who it is for").
+  sim, which is not its audience (see "Who it is for"). Fizz from amp-only captures is not a
+  reason: the shipped profiles are full-rig or pedal captures, and Tone, the EQ's end filters
+  and the Speaker shape tame anything a user imports.
+- **"Body" texture convolution** (phone, radio, tin can IRs): fits sound design, but it is a
+  second product's feature and adds a mode to explain. Revisit only if a cheap listening test
+  says it sounds like Sledge.
 - **Bass DI presets voiced against amp styles**: same reason; presets are voiced for 808s and beats.
