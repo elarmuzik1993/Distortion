@@ -3,15 +3,11 @@
 ## Now
 - v2.5.0 released 2026-11-25 (notes = CHANGELOG v2.5). CI builds Windows, Linux and macOS
   (`macos-15`, JUCE 7.0.12 patched by `cmake/PatchJuce.cmake`; ad-hoc signed, no Developer ID).
-- Unreleased (CHANGELOG), shipping as v2.6 "Gentle Drive": the gentle drive (`Source/DriveTaper.h`,
-  state version 5 migrates sessions and presets; owner approved it in a DAW), auto-gain matching
-  the input, Decimator polarity, Tone LFO glide (`runToneFilter`; not yet heard), 24-32% less
-  CPU, Randomize NAM / history / Mutate, EQ shapes, knobs renamed Drive / Blend / Harmonics (IDs
-  kept), Smooth Tone label, app icon, outline MONOLIT logo (traced stopgap), bug-report fixes.
-- `ROADMAP.md` plans v2.6 to v3.0: v2.7 EXTREME 2x "XXX mode" (folding voicing, drawable transfer
-  curve), v2.8 A/B + Keep Stereo Width switch + Delta, v2.9 cleaner tone (aliasing, Tube, low
-  end), v2.10 clip blending inside XY Morph + LFO "Follow" wave, v2.11 curated NAM profiles out
-  of prototype, v3.0 public launch. Measurements: `docs/MEASUREMENTS.md`.
+- Unreleased (CHANGELOG) = v2.6 "Gentle Drive": gentle drive (`Source/DriveTaper.h`, state v5;
+  owner approved), auto-gain, Decimator, Tone LFO glide (not yet heard), less CPU, Randomize
+  NAM / history / Mutate, EQ shapes, knobs Drive / Blend / Harmonics, outline logo (stopgap).
+- `ROADMAP.md` holds the milestones v2.6 to v3.0 (XXX mode, Compare & Mix, cleaner tone, Morph &
+  Motion, curated NAM, launch). Measurements: `docs/MEASUREMENTS.md`.
 - `verify.sh` passes 2026-12-06 (Linux cloud session, 7380 assertions).
 
 ## Next
@@ -37,8 +33,7 @@
 - Sound (owner): normal mode gentle like Saturn 2; EXTREME lo-fi grit; XXX mode harder still.
 - Ramps keep the sound bit-exact at rest; Bit Crusher's golden allows 0.5% cross-compiler flips (owner).
 - JUCE stays 7.0.12 with a fetch-time patch (JUCE 8's terms differ; GPL v3). No Developer ID (cost).
-- Merge once all three builds pass (manual dispatch is refused, 403: merge `main` in and push).
-  Releases: bump CMake + `installer/Distortion.iss`, add a CHANGELOG section, merge, push the tag.
+- Merge once all three builds pass (manual dispatch is refused, 403); release steps: ROADMAP.md.
 
 ## Known issues
 - Mac: `../JUCE` is JUCE 9.0.6, taken silently; configure with `-DJUCE_PATH=$PWD/build/_juce/JUCE`
