@@ -12,8 +12,7 @@
   curve), v2.8 A/B + Keep Stereo Width switch + Delta, v2.9 cleaner tone (aliasing, Tube, low
   end), v2.10 clip blending inside XY Morph + LFO "Follow" wave, v2.11 curated NAM profiles out
   of prototype, v3.0 public launch. Measurements: `docs/MEASUREMENTS.md`.
-- `verify.sh` passes 2026-12-05 (Windows, 7380 assertions); 2026-12-06 Linux cloud run: backend
-  tests pass, full build unverified (pending).
+- `verify.sh` passes 2026-12-06 (Linux cloud session, 7380 assertions).
 
 ## Next
 1. v2.6 release (ROADMAP v2.6 checklist). Owner: hear a fast LFO on Tone (Tone near the top, Sub
@@ -44,6 +43,8 @@
 ## Known issues
 - Mac: `../JUCE` is JUCE 9.0.6, taken silently; configure with `-DJUCE_PATH=$PWD/build/_juce/JUCE`
   and re-seal (`codesign --force --deep --sign -`). `docs/Architecture Contract.md` is git-ignored.
+- Cloud containers lack JUCE's Linux headers (Xrandr): `apt-get install libx11-dev libxrandr-dev
+  libxinerama-dev libxcursor-dev libxext-dev libasound2-dev libfreetype6-dev libcurl4-openssl-dev`.
 - Debug `PluginProcessor` is near the 1 MB stack in NAM tests (+3 KB overflowed). Drive 0.4 -> 0.5% may click.
 - `verify.sh` never runs the editor. A session saved after a failed load names the failed file.
   Decimator's fold drops its fundamental up to 12 dB at hot input. Host bypass freezes the island.
