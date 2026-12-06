@@ -15,10 +15,11 @@ Last reviewed: 2026-12-06 (after v2.5.0 and PR #113).
 | v2.4 | NAM profiles, Shape, Sub Guard, 31-band EQ | Released 2026-11-03 | |
 | v2.5 | CLIP / NAM switch, EQ end filters, installers | Released 2026-11-25 | |
 | **v2.6** | **Gentle Drive** | **In progress**: code merged, owner checks left | Owner listening and host checks, release host pass |
-| v2.7 | EXTREME 2x | Next: design not started | Design in `docs/plans/`, owner listening |
-| v2.8 | Cleaner tone (aliasing, harmonics, low end) | Planned | Measured gains in `docs/MEASUREMENTS.md`, goldens regenerated |
-| v2.9 | Morph & Motion: XY clip blending, envelope follower | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
-| v2.10 | NAM leaves prototype | Planned | Known NAM issues closed, A2 captures tested |
+| v2.7 | EXTREME 2x (XXX mode): wavefolder, drawable transfer curve | Next: design not started | Design in `docs/plans/`, owner listening |
+| v2.8 | Compare & Mix: A/B, Mid/Side, Delta listen | Planned | Owner checks in a host, sessions and presets unaffected when off |
+| v2.9 | Cleaner tone (aliasing, harmonics, low end) | Planned | Measured gains in `docs/MEASUREMENTS.md`, goldens regenerated |
+| v2.10 | Morph & Motion: XY clip blending, envelope follower | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
+| v2.11 | NAM leaves prototype | Planned | Known NAM issues closed, A2 captures tested |
 | v3.0 | Public launch | Planned | Release checklist passes, DAW matrix filled, launch assets |
 
 Versions are minor bumps while sessions stay compatible. Each release bumps `CMakeLists.txt`
@@ -52,23 +53,73 @@ Ship what is on `main` under *Unreleased* in `CHANGELOG.md`.
 
 **Exit**: all three CI builds green on the tagged commit; release assets attached.
 
-## v2.7 — EXTREME 2x (Next)
+## v2.7 — EXTREME 2x: XXX mode (Next)
 
 Normal mode is now gentle (Saturn 2-like); EXTREME should become lo-fi grit, with a new, harder
-EXTREME 2x (owner decision).
+EXTREME 2x, called **XXX mode** (owner decision).
 
-- [ ] Brainstorm into `docs/plans/`: what EXTREME and EXTREME 2x do beyond more push (crush,
-      fold, tamer off?), and how 2x is switched (a third state on the pill, a long press, a
-      separate switch).
-- [ ] Decide which tone gaps (see v2.8) belong here instead.
+- [ ] Brainstorm into `docs/plans/`: what EXTREME and XXX do beyond more push (crush, fold,
+      tamer off?), and how XXX is switched (a third state on the EXTREME pill, a long press,
+      a separate switch).
+- [ ] Decide which tone gaps (see v2.9) belong here instead.
+
+**Wavefolder** (XXX's signature sound; seen in Trash 2, Kilohearts Distort, Output Thermal)
+- [ ] A folder stage after the clip: past the threshold the wave folds back instead of
+      flattening, so harder playing adds new, metallic overtones rather than just more square.
+      Fold amount follows Drive; symmetry (even vs odd folds) is a knob or a fixed voicing.
+- [ ] Folding aliases far more than clipping: ADAA for the folder from the start, measured with
+      `DistortionMeasure --test aliasing` at 4x.
+- [ ] Level: auto-gain holds loudness as folds stack up; the soft clipper and limiter still bound it.
+
+**Drawable transfer curve**
+- [ ] A curve editor on the scope (a scope overlay mode next to XY Morph and Graphic EQ, reusing
+      the EQ's free-draw handling: points, drag, double-click to reset) that draws the
+      input -> output shape XXX applies, with the clip type's own curve as the starting point.
+- [ ] Stored as a fixed set of points (automatable like the EQ dots, one host gesture per drag),
+      evaluated as a smooth spline into a lookup table rebuilt off the audio thread and swapped
+      without a click; curves beyond +-1 fold, so the wavefolder is one drawing among many.
+- [ ] Factory curve shapes (soft, hard, asymmetric, fold, stairs) and Randomize / Mutate / lock
+      support, like the EQ shapes.
+- [ ] Tests: identity curve is transparent; a drawn curve matches the shaper's output; no click
+      while drawing or automating; `DistortionUiSnapshot` mode for the editor.
 - [ ] Move EXTREME off `legacyDrive` and `Voicing{}` onto the `DriveTaper` model, keeping old
       EXTREME sessions sounding the same (state migration if needed).
-- [ ] NAM profiles under EXTREME / 2x: same push rule as the clip types.
+- [ ] NAM profiles under EXTREME / XXX: same push rule as the clip types.
 - [ ] Goldens regenerated with reasons in the PR; user guide and snapshots updated.
 
-**Exit**: owner approves EXTREME and 2x by ear in a DAW; migration tests pass.
+**Exit**: owner approves EXTREME and XXX (fold and drawn curves included) by ear in a DAW;
+migration tests pass; the folder's aliasing is measured and recorded.
 
-## v2.8 — Cleaner tone (Planned)
+## v2.8 — Compare & Mix (Planned)
+
+Three small tools that make judging and placing the distortion easier.
+
+**A/B compare**
+- [ ] Two complete settings slots, A and B, with a toggle and a copy button (A -> B, B -> A),
+      on the toolbar. Switching uses the same ramps as a preset load, so it never clicks.
+- [ ] Covers every parameter plus the NAM profile and the CLIP / NAM engine; saved with the
+      session, never with presets. Decide how it relates to the Randomize history (history per
+      slot, or one shared).
+- [ ] Undo / redo for every edit, not only rolls (extending `RandomizeHistory`), if it fits.
+
+**Mid/Side mode**
+- [ ] A Stereo / Mid / Side choice for what the drive sees: Mid distorts the centre and leaves
+      the sides clean (keeps a mix's width on buses), Side the opposite. Encode before the
+      input stage, decode before the global Mix, so the dry path is untouched.
+- [ ] Mono and mono-in / stereo-out layouts: the choice is greyed out and behaves as Stereo.
+- [ ] Tests: Stereo is bit-identical to today; Mid with a side-only input passes it unchanged;
+      latency and the dry alignment do not move.
+
+**Delta listen**
+- [ ] A momentary or latched "Δ" button that plays only what Sledge adds (wet minus the
+      latency-aligned dry), level-matched, so the gentle drive's first few percent can be heard.
+- [ ] Never saved on in a session; a clear "DELTA" indicator while it plays so it is not left on.
+- [ ] Tests: Delta of a transparent setting is silence; Delta + dry reconstructs the output.
+
+**Exit**: owner checks all three in a host; with A/B unused, Mid/Side on Stereo and Delta off,
+sessions, presets and goldens are unchanged.
+
+## v2.9 — Cleaner tone (Planned)
 
 Close the measured gaps against Saturn 2 (`docs/MEASUREMENTS.md`).
 
@@ -87,10 +138,10 @@ Close the measured gaps against Saturn 2 (`docs/MEASUREMENTS.md`).
 **Exit**: each change shows its gain in `docs/MEASUREMENTS.md`; CPU cost stays within the
 bench baseline (see Ongoing).
 
-## v2.9 — Morph & Motion (Planned)
+## v2.10 — Morph & Motion (Planned)
 
 Two new ways to make the distortion move: blend clip types on an XY pad, and let the playing
-itself drive the controls. Comes after v2.8 so the clippers being blended already alias less.
+itself drive the controls. Comes after v2.9 so the clippers being blended already alias less.
 
 **XY clip blending**
 - [ ] Design in `docs/plans/`: an XY pad whose four corners are clip types, crossfading their
@@ -125,7 +176,7 @@ itself drive the controls. Comes after v2.8 so the clippers being blended alread
 **Exit**: owner approves both by ear; CPU at the pad's centre (four clippers) and with the
 envelope on stays within the bench baseline plus an agreed margin.
 
-## v2.10 — NAM leaves prototype (Planned)
+## v2.11 — NAM leaves prototype (Planned)
 
 The NAM engine, browser and CLIP / NAM switch are still labelled *prototype*.
 
@@ -161,7 +212,7 @@ A release ready to announce widely.
 
 - **Bench harness**: land `feat/bench-harness` from the owner's Mac (`DistortionBench`, A/B
   script, Linux instruction-count CI gate), then commit its first `bench-instructions`
-  artifact as `bench/instructions-baseline.json`. Needed before the v2.8 and v2.9 CPU checks.
+  artifact as `bench/instructions-baseline.json`. Needed before the v2.9 and v2.10 CPU checks.
 - **Bug-report backend**: weekly health workflow; watch Discord alerts.
 - **JUCE** stays 7.0.12 with `cmake/PatchJuce.cmake` (GPL v3; JUCE 8's terms differ).
 
@@ -169,5 +220,5 @@ A release ready to announce widely.
 
 - Bass DI presets voiced against Saturn's amp styles.
 - Touch sensitivity: take the transient tamer out of the drive's level path (pairs with the
-  v2.9 envelope follower).
+  v2.10 envelope follower).
 - Clip blending between a clip type and a NAM profile.
