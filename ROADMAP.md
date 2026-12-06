@@ -8,6 +8,15 @@ Status: **Released** · **In progress** · **Next** · **Planned** · **Idea** (
 
 Last reviewed: 2026-12-06 (after v2.5.0 and PR #113).
 
+## Who it is for
+
+Modern bedroom trap and experimental producers: 808s, beats, sound design, mostly working in
+the box. Most have never heard of NAM and do not want to learn amp-sim vocabulary. Every
+feature is judged by that: it should sound good fast, look like an instrument, and reward
+playing with it (Randomize, XY, drawing). Sledge is a saturation / distortion plugin, **not
+an amp sim**: features that pull it toward a guitar rig (cabinet IRs, noise gates, amp chains)
+are out of scope even when competitors have them.
+
 ## At a glance
 
 | Version | Theme | Status | Gate to ship |
@@ -218,7 +227,15 @@ A release ready to announce widely.
 
 ## Ideas (not committed to)
 
-- Bass DI presets voiced against Saturn's amp styles.
 - Touch sensitivity: take the transient tamer out of the drive's level path (pairs with the
   v2.10 envelope follower).
 - Clip blending between a clip type and a NAM profile.
+- **Audible sub (owner still thinking)**: harmonics of the sub added above Sub Guard's
+  crossover, so 808s carry on phones and laptops (as in MaxxBass / RBass). Fits the audience;
+  open question is whether it belongs in Sledge or crowds the 808 workflow.
+
+## Decided against
+
+- **Cabinet / IR loader** and **noise gate** (2026-12-06, owner): they turn Sledge into an amp
+  sim, which is not its audience (see "Who it is for").
+- **Bass DI presets voiced against amp styles**: same reason; presets are voiced for 808s and beats.
