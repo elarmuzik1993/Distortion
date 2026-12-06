@@ -17,7 +17,8 @@ Last reviewed: 2026-12-06 (after v2.5.0 and PR #113).
 | **v2.6** | **Gentle Drive** | **In progress**: code merged, owner checks left | Owner listening and host checks, release host pass |
 | v2.7 | EXTREME 2x | Next: design not started | Design in `docs/plans/`, owner listening |
 | v2.8 | Cleaner tone (aliasing, harmonics, low end) | Planned | Measured gains in `docs/MEASUREMENTS.md`, goldens regenerated |
-| v2.9 | NAM leaves prototype | Planned | Known NAM issues closed, A2 captures tested |
+| v2.9 | Morph & Motion: XY clip blending, envelope follower | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
+| v2.10 | NAM leaves prototype | Planned | Known NAM issues closed, A2 captures tested |
 | v3.0 | Public launch | Planned | Release checklist passes, DAW matrix filled, launch assets |
 
 Versions are minor bumps while sessions stay compatible. Each release bumps `CMakeLists.txt`
@@ -86,7 +87,45 @@ Close the measured gaps against Saturn 2 (`docs/MEASUREMENTS.md`).
 **Exit**: each change shows its gain in `docs/MEASUREMENTS.md`; CPU cost stays within the
 bench baseline (see Ongoing).
 
-## v2.9 — NAM leaves prototype (Planned)
+## v2.9 — Morph & Motion (Planned)
+
+Two new ways to make the distortion move: blend clip types on an XY pad, and let the playing
+itself drive the controls. Comes after v2.8 so the clippers being blended already alias less.
+
+**XY clip blending**
+- [ ] Design in `docs/plans/`: an XY pad whose four corners are clip types, crossfading their
+      outputs (bilinear weights), so the sound sits between e.g. Tube, Tape, Diode and Fuzz.
+      Open questions: a fourth scope overlay mode (Off / XY Morph / Graphic EQ / Clip Blend)
+      or a mode of the existing XY pad; fixed or user-picked corners; whether a NAM profile
+      can be a corner.
+- [ ] Automatable `clipBlendX` / `clipBlendY` parameters and four corner choices; the clip-type
+      selector shows the blend while it is on. State version bump; old sessions open with it off.
+- [ ] DSP: run only the corners with weight above zero (up to four clippers in the oversampled
+      domain), level-match the corners so the blend does not dip or swell between them, and
+      keep every clipper's polarity the same (the Decimator lesson), so blends never cancel.
+- [ ] Ramp the weights per sample, so moving the puck or automating it never clicks.
+- [ ] Randomize, Mutate, lock menu and history cover the blend; factory presets that use it.
+- [ ] Tests: blend at a corner equals that clip type bit for bit; no click across the pad;
+      goldens for a centre blend; `DistortionUiSnapshot` mode for the pad.
+
+**Envelope follower**
+- [ ] Design in `docs/plans/`: a second modulation source next to the LFO, following the input
+      level (attack, release, sensitivity, depth, INV), so playing harder opens Drive, Tone,
+      Shape or Blend; also the clip-blend X / Y above. Open questions: its own panel or a tab
+      shared with the LFO; one target or several; an external sidechain input (a new bus, so
+      it touches the supported channel layouts).
+- [ ] DSP: detector before the drive (on the input, not the tamed signal), smoothed so it never
+      steps a filter; per-sample on Drive and Blend like the LFO, glided on Tone and Shape.
+- [ ] LFO and envelope on the same target add within the target's range.
+- [ ] UI: a level meter showing the envelope and where it is pushing the target; knobs it moves
+      pulse as they do for the LFO.
+- [ ] Tests: attack / release times, no zipper on every target, offline render repeats byte for
+      byte; `USER_GUIDE.md` gains an "Envelope" section.
+
+**Exit**: owner approves both by ear; CPU at the pad's centre (four clippers) and with the
+envelope on stays within the bench baseline plus an agreed margin.
+
+## v2.10 — NAM leaves prototype (Planned)
 
 The NAM engine, browser and CLIP / NAM switch are still labelled *prototype*.
 
@@ -122,11 +161,13 @@ A release ready to announce widely.
 
 - **Bench harness**: land `feat/bench-harness` from the owner's Mac (`DistortionBench`, A/B
   script, Linux instruction-count CI gate), then commit its first `bench-instructions`
-  artifact as `bench/instructions-baseline.json`. Needed before the v2.8 CPU check.
+  artifact as `bench/instructions-baseline.json`. Needed before the v2.8 and v2.9 CPU checks.
 - **Bug-report backend**: weekly health workflow; watch Discord alerts.
 - **JUCE** stays 7.0.12 with `cmake/PatchJuce.cmake` (GPL v3; JUCE 8's terms differ).
 
 ## Ideas (not committed to)
 
 - Bass DI presets voiced against Saturn's amp styles.
-- Touch sensitivity: take the transient tamer out of the drive's level path.
+- Touch sensitivity: take the transient tamer out of the drive's level path (pairs with the
+  v2.9 envelope follower).
+- Clip blending between a clip type and a NAM profile.
