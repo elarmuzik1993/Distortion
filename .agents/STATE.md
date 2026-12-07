@@ -7,7 +7,7 @@
   owner approved), auto-gain, Decimator, Tone LFO glide (not yet heard), less CPU, Randomize
   NAM / history / Mutate, EQ shapes, knobs Drive / Blend / Harmonics, outline logo (stopgap).
 - `ROADMAP.md`: milestones v2.6 to v3.0, experiments, decisions. Measurements: `docs/MEASUREMENTS.md`.
-- `verify.sh` passes 2026-12-06 (Linux cloud session, 7380 assertions).
+- `verify.sh` passes 2026-12-07 (Linux cloud session, 7380 assertions).
 
 ## Next
 1. v2.6 release (ROADMAP v2.6 checklist). Owner: hear a fast LFO on Tone (Tone near the top, Sub
