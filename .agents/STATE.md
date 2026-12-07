@@ -28,8 +28,8 @@
 ## Decisions
 - Audience (owner): bedroom trap / experimental producers, not guitarists; Sledge is saturation,
   not an amp sim. No IR loader, noise gate or amp chains. Ship curated full-rig / pedal profiles.
-- Do a few things well (owner): new features live inside existing controls (XY Morph, LFO,
-  Settings), no new panels; the drawable curve is the one kept exception (reuses the EQ gesture).
+- Do a few things well (owner): new features live inside existing controls (XY Morph, LFO with
+  a second LFO in its panel, Settings), no new panels; the drawable curve is the one kept exception (reuses the EQ gesture).
 - Sound (owner): normal mode gentle like Saturn 2; EXTREME lo-fi grit; XXX mode harder still.
 - Ramps keep the sound bit-exact at rest; Bit Crusher's golden allows 0.5% cross-compiler flips (owner).
 - JUCE stays 7.0.12, patched (JUCE 8's terms differ). No Developer ID (cost), reconsider by v3.0.

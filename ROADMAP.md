@@ -32,7 +32,7 @@ existing UI without a new panel. When in doubt, improve what exists instead of a
 | v2.7 | EXTREME 2x (XXX mode): folding voicing, drawable transfer curve | Next: design not started | Design in `docs/plans/`, owner listening |
 | v2.8 | Cleaner tone (aliasing, harmonics, low end) | Planned | Measured gains in `docs/MEASUREMENTS.md`, goldens regenerated |
 | v2.9 | Compare & Mix: A/B, Keep Stereo Width switch, Delta listen | Planned | Owner checks in a host, sessions and presets unaffected when off |
-| v2.10 | Morph & Motion: clip blending in XY Morph, LFO "Follow" wave | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
+| v2.10 | Morph & Motion: clip blending in XY Morph, LFO "Follow" wave, second LFO | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
 | v2.11 | Curated NAM profiles, out of prototype | Planned | Known NAM issues closed, A2 captures tested |
 | v3.0 | Public launch: a professional first impression | Planned | Signed installers, preset pack, newcomer test, business model decided |
 
@@ -160,9 +160,9 @@ sessions, presets and goldens are unchanged.
 
 ## v2.10 — Morph & Motion (Planned)
 
-Two new ways to make the distortion move, both inside controls that already exist: the XY
-Morph pad also blends clip types, and the LFO gains a wave that follows your playing. No new
-pad, panel or overlay. Comes after v2.8 so the clippers being blended already alias less.
+Three ways to make the distortion move, all inside controls that already exist: the XY Morph
+pad also blends clip types, the LFO gains a wave that follows your playing, and the LFO panel
+gets a second LFO. No new pad, panel or overlay. Comes after v2.8 so the clippers being blended already alias less.
 
 **XY clip blending** (inside XY Morph)
 - [ ] Design in `docs/plans/`: the existing XY Morph pad also crossfades clip types (bilinear
@@ -191,7 +191,25 @@ pad, panel or overlay. Comes after v2.8 so the clippers being blended already al
 - [ ] Tests: response times, no zipper on every target, offline render repeats byte for byte;
       the LFO section of `USER_GUIDE.md` explains Follow.
 
-**Exit**: owner approves both by ear; CPU at the pad's centre (four clippers) stays within the
+**LFO upgrade** (probably a second LFO source)
+- [ ] A second LFO in the **same panel** (an "LFO 1 / LFO 2" switch at the top, not a new
+      panel), each with its own Wave, Rate, SYNC, Depth, INV and Target. Today there is one LFO
+      with one target, so Follow would replace the wobble; with two, one LFO can follow the
+      playing while the other wobbles, or two targets move at once.
+- [ ] Targets gain the XY Morph pad's X and Y (so clip blending can move on its own) and
+      Harmonics; two LFOs on the same target add within its range.
+- [ ] Smoother movement: Shape still steps once per block under the LFO; glide it as Tone
+      now does (`runToneFilter`), so a fast LFO on Shape never zippers. The tamer still ignores
+      a per-sample LFO on Drive (a v2.8 deferred minor): fix it here if not done there.
+- [ ] Musical options that fit the existing controls: retrigger from the host transport (the
+      LFO starts on the bar when playback starts) and a stereo phase offset (left / right move
+      apart for width); each only if it fits the panel without a new row.
+- [ ] State: LFO 2's params default off, so old sessions and presets sound the same; the lock
+      menu, Randomize and Mutate cover it; `DistortionUiSnapshot` mode for the LFO 2 view.
+- [ ] Tests: LFO 2 off is bit-identical to today; both LFOs on one target stay in range; no
+      zipper on Shape; transport retrigger lands on the bar.
+
+**Exit**: owner approves all three by ear; CPU at the pad's centre (four clippers) stays within the
 bench baseline plus an agreed margin; the interface gains no new panel.
 
 ## v2.11 — Curated NAM profiles, out of prototype (Planned)
