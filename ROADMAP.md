@@ -6,7 +6,7 @@ met on `main` and its tag is pushed, not when the code is written.
 
 Status: **Released** · **In progress** · **Next** · **Planned** · **Idea** (not committed to)
 
-Last reviewed: 2026-12-07 (after v2.5.0 and PR #113).
+Last reviewed: 2026-12-07 (after v2.5.0 and PR #113; second pass).
 
 ## Who it is for
 
@@ -28,17 +28,27 @@ existing UI without a new panel. When in doubt, improve what exists instead of a
 |---|---|---|---|
 | v2.4 | NAM profiles, Shape, Sub Guard, 31-band EQ | Released 2026-11-03 | |
 | v2.5 | CLIP / NAM switch, EQ end filters, installers | Released 2026-11-25 | |
-| **v2.6** | **Gentle Drive** | **In progress**: code merged, owner checks left | Owner listening and host checks, release host pass |
-| v2.7 | EXTREME 2x (XXX mode): folding voicing, drawable transfer curve | Next: design not started | Design in `docs/plans/`, owner listening |
+| **v2.6** | **Gentle Drive** | **In progress**: code merged, owner checks left | Owner listening and host checks, release checklist restored and passed |
+| v2.7 | EXTREME 2x (XXX mode): folding voicing, drawable transfer curve (may follow), JUCE badge off | Next: design not started | Design in `docs/plans/`, owner listening |
 | v2.8 | Cleaner tone (aliasing, harmonics, low end) | Planned | Measured gains in `docs/MEASUREMENTS.md`, goldens regenerated |
 | v2.9 | Compare & Mix: A/B, Keep Stereo Width switch, Delta listen | Planned | Owner checks in a host, sessions and presets unaffected when off |
 | v2.10 | Morph & Motion: clip blending in XY Morph, LFO "Follow" wave, second LFO | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
 | v2.11 | Curated NAM profiles, out of prototype | Planned | Known NAM issues closed, A2 captures tested |
 | v3.0 | Public launch: a professional first impression | Planned | Signed installers, preset pack, newcomer test, business model decided |
 
-Versions are minor bumps while sessions stay compatible. Each release bumps `CMakeLists.txt`
-and `installer/Distortion.iss`, turns *Unreleased* in `CHANGELOG.md` into its section, merges,
-then `git push origin refs/tags/vX.Y.Z` (see `.agents/STATE.md`, Decisions).
+**Target for v3.0**: not set yet (owner). Releases have come about every three weeks, so six
+more before launch is several months; a target quarter says what to cut if it slips.
+
+**Cutting a release**: versions are minor bumps while sessions stay compatible. Bump
+`CMakeLists.txt` and `installer/Distortion.iss`, turn *Unreleased* in `CHANGELOG.md` into the
+version's section (never edit a shipped one), pass `RELEASE_CHECKLIST.md`, merge once all
+three CI builds pass, then `git push origin refs/tags/vX.Y.Z`; CI attaches the assets.
+
+**Every milestone that adds a parameter** pins it in the golden tests' `goldenBaseline()` (a
+new parameter fails until pinned), bumps the state version with a migration when old sessions
+need one, defaults to today's sound so old sessions and presets are unchanged, and updates
+`USER_GUIDE.md`, `CHANGELOG.md` and `AGENTS.md` in the same PR. A PR that changes the sound
+regenerates the goldens and says why.
 
 ---
 
@@ -62,10 +72,14 @@ Ship what is on `main` under *Unreleased* in `CHANGELOG.md`.
 - [ ] Owner, in a host: Report a Bug (Send off until text) and Randomize (back / forward,
       Mutate; should loading a preset reset the history?).
 - [ ] Backend health run (due 2026-12-07); delete the `setup-test` rows.
-- [ ] Release host pass on all three platforms.
+- [ ] Restore or rewrite `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md`: `AGENTS.md` names
+      them as the release gate, but neither is tracked in git. The DAW list names FL Studio,
+      Ableton Live and Logic first (the audience's hosts).
+- [ ] Release host pass on all three platforms, FL Studio included.
 - [ ] Version bump, CHANGELOG section, tag `v2.6.0`.
 
-**Exit**: all three CI builds green on the tagged commit; release assets attached.
+**Exit**: `RELEASE_CHECKLIST.md` passes; all three CI builds green on the tagged commit;
+release assets attached.
 
 ## v2.7 — EXTREME 2x: XXX mode (Next)
 
@@ -76,19 +90,28 @@ EXTREME 2x, called **XXX mode** (owner decision).
       tamer off?), and how XXX is switched (a third state on the EXTREME pill, a long press,
       a separate switch).
 - [ ] Decide which tone gaps (see v2.8) belong here instead.
+- [ ] Early launch polish (cheap, helps every release from here): turn off the JUCE badge
+      (`JUCE_DISPLAY_SPLASH_SCREEN=0`, allowed under GPL v3; check the neon frame's
+      bottom-right corner with `DistortionUiSnapshot`), and decide on signing (see v3.0).
 
 **Wavefolder** (XXX's signature sound; seen in Trash 2, Kilohearts Distort, Output Thermal)
 - [ ] Part of XXX's voicing, **with no control of its own**: past the threshold the wave folds
       back instead of flattening, so harder playing adds new, metallic overtones rather than
       just more square. Fold amount follows Drive; symmetry is fixed per clip type.
 - [ ] Folding aliases far more than clipping: ADAA for the folder from the start, measured with
-      `DistortionMeasure --test aliasing` at 4x.
-- [ ] Level: auto-gain holds loudness as folds stack up; the soft clipper and limiter still bound it.
+      `DistortionMeasure --test aliasing` at 4x. Build the ADAA groundwork here as a reusable
+      piece, so v2.8 applies it to Brutal Fuzz, Diode and Tape instead of starting over.
+- [ ] Level: auto-gain holds loudness as folds stack up; the soft clipper and limiter still
+      bound it.
 
-**Drawable transfer curve**
+**Drawable transfer curve** (ships with v2.7 if ready, otherwise in its own release right
+after: it is a whole new editor and must not hold back XXX's sound)
+- [ ] Decide first: does the drawn curve apply only in XXX mode, or in every mode (replacing
+      the clip type's curve while it is on)?
 - [ ] A curve editor on the scope (a scope overlay mode next to XY Morph and Graphic EQ, reusing
       the EQ's free-draw handling: points, drag, double-click to reset) that draws the
-      input -> output shape XXX applies, with the clip type's own curve as the starting point.
+      input -> output shape of the distortion, with the clip type's own curve as the starting
+      point.
 - [ ] Stored as a fixed set of points (automatable like the EQ dots, one host gesture per drag),
       evaluated as a smooth spline into a lookup table rebuilt off the audio thread and swapped
       without a click; curves beyond +-1 fold, so the wavefolder is one drawing among many.
@@ -96,8 +119,9 @@ EXTREME 2x, called **XXX mode** (owner decision).
       support, like the EQ shapes.
 - [ ] Tests: identity curve is transparent; a drawn curve matches the shaper's output; no click
       while drawing or automating; `DistortionUiSnapshot` mode for the editor.
-- [ ] Kept against the "do a few things well" rule (owner): it reuses the EQ's drawing
-      gesture, so it adds an overlay but no new way of working.
+
+Kept against the "do a few things well" rule (owner): it reuses the EQ's drawing gesture, so it
+adds an overlay but no new way of working.
 
 **Both modes**
 - [ ] Move EXTREME off `legacyDrive` and `Voicing{}` onto the `DriveTaper` model, keeping old
@@ -105,28 +129,31 @@ EXTREME 2x, called **XXX mode** (owner decision).
 - [ ] NAM profiles under EXTREME / XXX: same push rule as the clip types.
 - [ ] Goldens regenerated with reasons in the PR; user guide and snapshots updated.
 
-**Exit**: owner approves EXTREME and XXX (fold and drawn curves included) by ear in a DAW;
-migration tests pass; the folder's aliasing is measured and recorded.
+**Exit**: owner approves EXTREME and XXX by ear in a DAW; migration tests pass; the folder's
+aliasing is measured and recorded; the JUCE badge is off. The drawn curve has the same exit,
+in whichever release it ships.
 
 ## v2.8 — Cleaner tone (Planned)
 
 Close the measured gaps against Saturn 2 (`docs/MEASUREMENTS.md`). Ahead of Compare & Mix
 because reviewers compare plugins side by side, and aliasing is what they hear first.
 
-- [ ] Aliasing: ADAA in Brutal Fuzz, Diode and Tape, or an 8x oversampling option (Saturn is
-      10-30 dB cleaner on those three at 4x).
+- [ ] Aliasing: ADAA in Brutal Fuzz, Diode and Tape (reusing v2.7's folder groundwork), or an
+      8x oversampling option (Saturn is 10-30 dB cleaner on those three at 4x).
 - [ ] Tube: lead with the 2nd harmonic at low drive (today 3rd-led, 13 dB over the 2nd at drive 20).
 - [ ] Low end: decide on a "Warm"-style bass tilt for Tube / Tape and a low push for
       Transformer, or keep Sub Guard as the only low-end control.
 - [ ] Diode's top end (+4 to +17 dB above 6 kHz against Gentle Saturation): character or fault.
 - [ ] Settle the per-clip drive floors (`DRIVE_FLOOR_DB`) by ear.
-- [ ] Measure what is not measured yet: bass DI against Saturn with Sub Guard on,
+- [ ] Measure what is not measured yet: 808s and bass against Saturn with Sub Guard on (the
+      audience's main material; so far only guitar DI is compared),
       intermodulation, transients and crest factor, aliasing at 48 / 96 kHz, EXTREME, Clean Boost.
 - [ ] Deferred minors: the tamer ignores a per-sample LFO; Clean Boost steps 6 dB at 0.5% with
       auto-gain off; drive 0.4 to 0.5% may click; `DriveTaper::voicing()` unused.
 
 **Exit**: each change shows its gain in `docs/MEASUREMENTS.md`; CPU cost stays within the
-bench baseline (see Ongoing).
+bench baseline. **Blocked until the bench harness lands** (see Ongoing): without its baseline
+the CPU half of this exit cannot be checked.
 
 ## v2.9 — Compare & Mix (Planned)
 
@@ -150,10 +177,12 @@ Three small tools that make judging and placing the distortion easier.
       and the dry alignment do not move.
 
 **Delta listen**
-- [ ] A momentary or latched "Δ" button that plays only what Sledge adds (wet minus the
-      latency-aligned dry), level-matched, so the gentle drive's first few percent can be heard.
+- [ ] A momentary or latched "Δ" button that plays only what Sledge adds (the output minus the
+      latency-aligned dry), lifted by a fixed, shown amount so the gentle drive's first few
+      percent can be heard. Decide whether that lift is fixed or follows the level.
 - [ ] Never saved on in a session; a clear "DELTA" indicator while it plays so it is not left on.
-- [ ] Tests: Delta of a transparent setting is silence; Delta + dry reconstructs the output.
+- [ ] Tests: Delta of a transparent setting is silence; the unlifted difference plus the dry
+      reconstructs the output (the lift is checked on its own).
 
 **Exit**: owner checks all three in a host; with A/B unused, Keep Stereo Width off and Delta off,
 sessions, presets and goldens are unchanged.
@@ -162,7 +191,8 @@ sessions, presets and goldens are unchanged.
 
 Three ways to make the distortion move, all inside controls that already exist: the XY Morph
 pad also blends clip types, the LFO gains a wave that follows your playing, and the LFO panel
-gets a second LFO. No new pad, panel or overlay. Comes after v2.8 so the clippers being blended already alias less.
+gets a second LFO. No new pad, panel or overlay. Comes after v2.8 so the clippers being
+blended already alias less.
 
 **XY clip blending** (inside XY Morph)
 - [ ] Design in `docs/plans/`: the existing XY Morph pad also crossfades clip types (bilinear
@@ -210,7 +240,7 @@ gets a second LFO. No new pad, panel or overlay. Comes after v2.8 so the clipper
       zipper on Shape; transport retrigger lands on the bar.
 
 **Exit**: owner approves all three by ear; CPU at the pad's centre (four clippers) stays within the
-bench baseline plus an agreed margin; the interface gains no new panel.
+bench baseline plus an agreed margin (needs the bench harness); the interface gains no new panel.
 
 ## v2.11 — Curated NAM profiles, out of prototype (Planned)
 
@@ -229,8 +259,8 @@ as a format to learn.
 - [ ] A **Speaker** EQ shape in `Source/EqShapes.h`, for the rare fizzy profile a user imports
       themselves (instead of an IR loader).
 
-**Out of prototype**
-
+**Out of prototype** (the two user-facing bugs, host bypass and the failed-file session, are
+fixed earlier if the NAM code is touched before this release; they do not wait for it)
 - [ ] Test A2 captures: the tests load the v0.7.0 container, never the core's `A2.nam`.
 - [ ] Host bypass no longer freezes the resampling island.
 - [ ] A session saved after a failed load no longer names the failed file.
@@ -251,16 +281,16 @@ what is left is what a new user notices in the first two minutes.
 - [ ] **Signed installers.** Unsigned builds warn "unknown developer" on Windows and macOS, and
       that warning is where many bedroom producers give up. Apple Developer ID (about $99 a year)
       and Windows signing (Azure Trusted Signing, a monthly fee) are both already wired and inert
-      until their secrets are set. Owner to reconsider the "no Developer ID (cost)" decision.
-- [ ] **No JUCE badge**: set `JUCE_DISPLAY_SPLASH_SCREEN=0` (allowed under GPL v3); the badge
-      reads as a hobby plugin. Check the bottom-right corner of the neon frame with
-      `DistortionUiSnapshot` afterwards.
+      until their secrets are set. Owner to reconsider the "no Developer ID (cost)" decision,
+      ideally by v2.7 so every release after it is signed.
+- [ ] JUCE badge off (done in v2.7).
 - [ ] **A professional preset pack** voiced for the audience: 808s, drums, vocals, beats and
       textures, plain names, grouped by use; it uses the gentle drive, XXX, Shape, the EQ shapes
       and the curated profiles. Factory presets stay in `Source/FactoryPresets.h`.
 - [ ] Vector MONOLIT logo (SVG / PDF) replacing the traced stopgap.
 - [ ] **Newcomer test**: two or three producers who have never seen Sledge install it and use
-      it for two minutes while being watched; fix what confuses them before launch.
+      it for two minutes while being watched, at least one on FL Studio; fix what confuses them
+      before launch.
 
 **Business model**
 - [ ] Decide before launch. Sledge is GPL v3, so anyone may rebuild and share it for free:
@@ -269,10 +299,10 @@ what is left is what a new user notices in the first two minutes.
       and profile packs. The choice decides what the website and launch post say.
 
 **Release gate**
-- [ ] `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md` are referenced by `AGENTS.md` but not
-      tracked in git; restore or rewrite them (needed for v2.6 already).
-- [ ] DAW compatibility matrix filled (issue #39: help wanted).
-- [ ] Website and launch post (branch `chore/launch-social-post`, 51 commits behind `main`).
+- [ ] DAW compatibility matrix filled (issue #39: help wanted), FL Studio, Ableton Live and
+      Logic at least; the checklist itself is restored in v2.6.
+- [ ] Website and launch post (branch `chore/launch-social-post`, far behind `main`: rebase or
+      redo it).
 
 **Exit**: signed installers on both platforms (or an owner decision to ship unsigned, with
 `INSTALL.md`'s steps), the preset pack and the newcomer test done, the business model decided,
@@ -284,7 +314,8 @@ and `RELEASE_CHECKLIST.md` passing in full.
 
 - **Bench harness**: land `feat/bench-harness` from the owner's Mac (`DistortionBench`, A/B
   script, Linux instruction-count CI gate), then commit its first `bench-instructions`
-  artifact as `bench/instructions-baseline.json`. Needed before the v2.8 and v2.10 CPU checks.
+  artifact as `bench/instructions-baseline.json`. **Blocks the CPU checks of v2.8 and v2.10**,
+  and it exists only on the owner's Mac until pushed.
 - **Bug-report backend**: weekly health workflow; watch Discord alerts.
 - **JUCE** stays 7.0.12 with `cmake/PatchJuce.cmake` (GPL v3; JUCE 8's terms differ).
 
@@ -296,6 +327,10 @@ and `RELEASE_CHECKLIST.md` passing in full.
 - **Audible sub (owner still thinking)**: harmonics of the sub added above Sub Guard's
   crossover, so 808s carry on phones and laptops (as in MaxxBass / RBass). Fits the audience;
   open question is whether it belongs in Sledge or crowds the 808 workflow.
+- **Plugin formats**: CLAP (open, free to build with the `clap-juce-extensions` project; Bitwig,
+  Reaper and FL Studio support it; check both before planning) and AAX (Pro Tools; needs a
+  PACE / iLok signing account and Avid's
+  developer programme; few of the audience use Pro Tools). Neither is planned.
 
 ## Decided against
 

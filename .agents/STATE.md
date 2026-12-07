@@ -23,7 +23,7 @@
 4. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
    on `main` keeping its STATE.md, verify, PR; commit CI `bench-instructions` as the baseline JSON).
 5. Owner: vector MONOLIT logo; curated NAM profiles with written redistribution rights; the
-   "audible sub" idea; before v3.0, signing (cost), the business model (GPL) and a preset pack.
+   "audible sub" idea; signing (cost, by v2.7); a v3.0 target quarter; business model (GPL).
 
 ## Decisions
 - Audience (owner): bedroom trap / experimental producers, not guitarists; Sledge is saturation,
@@ -32,7 +32,7 @@
   a second LFO in its panel, Settings), no new panels; the drawable curve is the one kept exception (reuses the EQ gesture).
 - Sound (owner): normal mode gentle like Saturn 2; EXTREME lo-fi grit; XXX mode harder still.
 - Ramps keep the sound bit-exact at rest; Bit Crusher's golden allows 0.5% cross-compiler flips (owner).
-- JUCE stays 7.0.12, patched (JUCE 8's terms differ). No Developer ID (cost), reconsider by v3.0.
+- JUCE stays 7.0.12, patched (JUCE 8's terms differ). No Developer ID (cost), reconsider by v2.7.
 - Merge once all three builds pass (manual dispatch is refused, 403); release steps: ROADMAP.md.
 
 ## Known issues
