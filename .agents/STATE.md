@@ -6,8 +6,8 @@
 - Unreleased (CHANGELOG) = v2.6 "Gentle Drive": gentle drive (`Source/DriveTaper.h`, state v5;
   owner approved), auto-gain, Decimator, Tone LFO glide (not yet heard), less CPU, Randomize
   NAM / history / Mutate, EQ shapes, knobs Drive / Blend / Harmonics, outline logo (stopgap).
-- `ROADMAP.md` holds the milestones v2.6 to v3.0 (XXX mode, Compare & Mix, cleaner tone, Morph &
-  Motion, curated NAM, launch). Measurements: `docs/MEASUREMENTS.md`.
+- `ROADMAP.md` holds the milestones v2.6 to v3.0 (XXX mode, cleaner tone, Compare & Mix, Morph &
+  Motion, curated NAM, launch with signing / presets). Measurements: `docs/MEASUREMENTS.md`.
 - `verify.sh` passes 2026-12-06 (Linux cloud session, 7380 assertions).
 
 ## Next
@@ -16,14 +16,14 @@
    Crusher sessions? In a host: Report a Bug and Randomize (should a preset reset history?).
    Backend health run (2026-12-07), delete `setup-test` rows; release host pass; bump and tag.
 2. v2.7 XXX mode: brainstorm into `docs/plans/` what EXTREME and XXX do beyond push (crush, the
-   folding voicing, tamer off?), how XXX switches, the drawable curve overlay; which v2.9 gaps
+   folding voicing, tamer off?), how XXX switches, the drawable curve overlay; which v2.8 gaps
    move in. EXTREME still uses `legacyDrive`, `Voicing{}`.
 3. Restore or rewrite `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md` (AGENTS.md names them as
    the release gate; neither is tracked in git) before tagging v2.6.
 4. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
    on `main` keeping its STATE.md, verify, PR; commit CI `bench-instructions` as the baseline JSON).
-5. Owner: find a vector MONOLIT logo (SVG/PDF); choose the curated NAM profiles and get written
-   redistribution rights; decide on the "audible sub" idea; website.
+5. Owner: vector MONOLIT logo; curated NAM profiles with written redistribution rights; the
+   "audible sub" idea; before v3.0, signing (cost), the business model (GPL) and a preset pack.
 
 ## Decisions
 - Audience (owner): bedroom trap / experimental producers, not guitarists; Sledge is saturation,
@@ -32,7 +32,7 @@
   Settings), no new panels; the drawable curve is the one kept exception (reuses the EQ gesture).
 - Sound (owner): normal mode gentle like Saturn 2; EXTREME lo-fi grit; XXX mode harder still.
 - Ramps keep the sound bit-exact at rest; Bit Crusher's golden allows 0.5% cross-compiler flips (owner).
-- JUCE stays 7.0.12 with a fetch-time patch (JUCE 8's terms differ; GPL v3). No Developer ID (cost).
+- JUCE stays 7.0.12, patched (JUCE 8's terms differ). No Developer ID (cost), reconsider by v3.0.
 - Merge once all three builds pass (manual dispatch is refused, 403); release steps: ROADMAP.md.
 
 ## Known issues
