@@ -13,9 +13,8 @@
 1. v2.6 release (ROADMAP v2.6 checklist). Owner: hear a fast LFO on Tone (Tone near the top, Sub
    Guard on); rename MIX to Dry/Wet (Blend and Mix read alike?); keep 32 steps for migrated Bit
    Crusher sessions? In a host: Report a Bug and Randomize (should a preset reset history?).
-   Backend health run (2026-12-07), delete `setup-test` rows; release host pass
-   (`docs/DAW_QA_matrix.md`); pass `RELEASE_CHECKLIST.md` (rewritten 2026-12-07: owner, review
-   its gates and host list first); bump and tag.
+   Backend health run (2026-12-07), delete `setup-test` rows; host pass (`docs/DAW_QA_matrix.md`);
+   pass `RELEASE_CHECKLIST.md` (rewritten 2026-12-07; owner reviews it first); bump and tag.
 2. v2.7 XXX mode: brainstorm into `docs/plans/` what EXTREME and XXX do beyond push (crush, the
    folding voicing, tamer off?), how XXX switches, the drawable curve overlay; which v2.8 gaps
    move in. EXTREME still uses `legacyDrive`, `Voicing{}`.
@@ -38,8 +37,9 @@
 
 ## Known issues
 - Mac: `../JUCE` is JUCE 9.0.6, taken silently; configure with `-DJUCE_PATH=$PWD/build/_juce/JUCE`
-  and re-seal (`codesign --force --deep --sign -`). `docs/Architecture Contract.md` is git-ignored.
-- Cloud containers lack JUCE's Linux headers: `apt-get update`, then the README's package list.
+  and re-seal (`codesign --force --deep --sign -`). Cloud: `apt-get update`, then README's packages.
+- Linux VST3: the destructor's `stopTimer()` may not wait for a timer callback already running on
+  JUCE's message thread (unverified risk, not fixed; AGENTS.md "Timers vs. the host thread").
 - Debug `PluginProcessor` is near the 1 MB stack in NAM tests (+3 KB overflowed). Drive 0.4 -> 0.5% may click.
 - `verify.sh` never runs the editor. A session saved after a failed load names the failed file.
   Decimator's fold drops its fundamental up to 12 dB at hot input. Host bypass freezes the island.
