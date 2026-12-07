@@ -36,7 +36,7 @@ by **[Monolit Beatz](https://monolitbeatz.com)**
 
 Sledge is a free, GPL-licensed distortion plugin built on [JUCE](https://juce.com).
 Seven clip characters from tube warmth to outright destruction, or your own
-[Neural Amp Modeler](https://www.neuralampmodeler.com) captures , an
+[Neural Amp Modeler](https://www.neuralampmodeler.com) captures, an
 LA2A-style optical compressor, tempo-syncable LFO routing, and a 31-band graphic
 EQ you *draw* with the mouse — all in front of an oscilloscope that shows you
 what you just did to the waveform.
@@ -115,7 +115,7 @@ indicator in the title bar.
 
 **Shape** — one bipolar knob that voices the sound toward Bark (a broad boost
 around 600 Hz, with the top end eased back) or Scoop (a mid cut with a brighter
-top). It acts both before the drive and, at half strength, on the harmonics the
+top). It acts both before the drive and, at up to three-quarter strength, on the harmonics the
 drive creates, which is what makes it audible on near-sine 808s. The pre-drive
 stage also runs in the true-bypass path, so Shape works as a tone control with
 distortion and compression switched off. The v2.3 input filter is one switch
@@ -132,7 +132,7 @@ Switch the scope off and the window folds down to a compact strip with just the
 controls.
 
 **LFO modulation** — 5 waveforms (sine, triangle, square, saw, random S&H) into 5
-destinations (distortion amount, tone filter, Shape, dist mix, output gain),
+destinations (Drive, Tone, Shape, Blend, output gain),
 free-running 0.1–50 Hz or BPM-synced to the host from 1/1 to 1/32 including
 triplets, with polarity invert. Modulated knobs pulse so you can see the routing.
 
@@ -145,7 +145,7 @@ dBFS output ceiling as the last gain stage, a phase-coherent Linear Phase Dry
 path with no comb filtering at partial mix, and latency reported to the host for
 PDC — re-imposed on the bypass path so toggling causes no timing jump.
 
-16 factory presets. 4500+ test assertions, and every build is validated with
+16 factory presets. 7000+ test assertions, and every build is validated with
 `pluginval` at strictness 10 on Windows, macOS and Linux, plus `auval` on macOS.
 
 New to Sledge? The [User Guide](docs/USER_GUIDE.md) explains every control in plain
@@ -162,13 +162,15 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target Distortion_VST3
 ```
 
-On Linux, install `libasound2-dev` and `libcurl4-openssl-dev` first. On macOS
+On Linux, install the JUCE build dependencies first (Debian/Ubuntu names):
+`libasound2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev libxrandr-dev
+libxinerama-dev libxcursor-dev libxext-dev`. On macOS
 this produces a universal binary; add `-DCMAKE_OSX_ARCHITECTURES=arm64` for a
 faster single-arch dev build. Run the tests with:
 
 ```bash
 cmake --build build --target DistortionTests
-./build/DistortionTests_artefacts/Debug/DistortionTests
+./build/DistortionTests_artefacts/Release/DistortionTests
 ```
 
 ```
@@ -179,7 +181,7 @@ Source/
 ├── Diagnostics/             # Anonymous bug reporting + usage ping (opt-out)
 ├── Tools/                   # Headless harnesses: render, soak, UI snapshot
 ├── Nam/                     # NAM profile playback + profile library
-└── Tests/                   # 4500+ assertions
+└── Tests/                   # 7000+ assertions
 ```
 
 ## Contributing

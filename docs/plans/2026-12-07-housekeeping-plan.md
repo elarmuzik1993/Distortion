@@ -4,6 +4,18 @@ A survey of the repo for clutter, stale docs and small inconsistencies. Nothing 
 sound or the code paths; every item is docs, layout or ignore rules. Items marked **owner** need a
 decision before anyone acts.
 
+## Outcome (2026-12-07, same day)
+
+- **Done**: A1-A6; B (`RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md` rewritten and tracked,
+  the realtime-checklist and Architecture Contract references now point at `AGENTS.md`); C1
+  (`library/` gone: the DoD became the checklist, the DSP note moved to `docs/notes/`); C2 (the
+  marketing draft moved to `docs/notes/` with an out-of-date banner, not deleted); C4; C6.
+- **Not needed**: A7, the User Guide already covers history (the ◀ ▶ row).
+- **Left as is**: C3, source comments cite the review's path, so moving it would churn code for
+  nothing; C5, the remaining ignore lines may still match the owner's private local files, and
+  dropping them could get those committed.
+- **Deferred**: D, the `AGENTS.md` split, its own PR after the v2.6 release (`.agents/STATE.md`).
+
 ## A. Facts that are wrong in user-facing docs (fix first)
 
 | # | Where | Problem | Fix |

@@ -73,9 +73,8 @@ Ship what is on `main` under *Unreleased* in `CHANGELOG.md`.
 - [ ] Owner, in a host: Report a Bug (Send off until text) and Randomize (back / forward,
       Mutate; should loading a preset reset the history?).
 - [ ] Backend health run (due 2026-12-07); delete the `setup-test` rows.
-- [ ] Restore or rewrite `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md`: `AGENTS.md` names
-      them as the release gate, but neither is tracked in git. The DAW list names FL Studio,
-      Ableton Live and Logic first (the audience's hosts).
+- [x] Restore or rewrite `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md` (rewritten and
+      tracked, 2026-12-07; FL Studio, Ableton Live and Logic first). Owner: review both.
 - [ ] Release host pass on all three platforms, FL Studio included.
 - [ ] Version bump, CHANGELOG section, tag `v2.6.0`.
 

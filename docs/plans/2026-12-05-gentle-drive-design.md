@@ -1,7 +1,7 @@
 # Gentle drive: normal mode builds up like Saturn 2
 
-Status: approved direction (owner, 2026-12-05), from the spike below. EXTREME and EXTREME 2x
-are a later design.
+Status: done (v2.6, unreleased); approved direction (owner, 2026-12-05), from the spike below.
+EXTREME and EXTREME 2x are a later design.
 
 ## Why
 

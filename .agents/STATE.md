@@ -17,8 +17,10 @@
 2. v2.7 XXX mode: brainstorm into `docs/plans/` what EXTREME and XXX do beyond push (crush, the
    folding voicing, tamer off?), how XXX switches, the drawable curve overlay; which v2.8 gaps
    move in. EXTREME still uses `legacyDrive`, `Voicing{}`.
-3. Restore or rewrite `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md` (AGENTS.md names them as
-   the release gate; neither is tracked in git) before tagging v2.6.
+3. Branch `chore/housekeeping` (pushed, no PR yet): docs fixes, `RELEASE_CHECKLIST.md` and
+   `docs/DAW_QA_matrix.md` rewritten and tracked, `library/` and `Releases/` folded into
+   `docs/notes/` (`docs/plans/2026-12-07-housekeeping-plan.md`). Owner: review both, open the PR,
+   merge. After v2.6: split `AGENTS.md` (63 KB) into `docs/architecture/` (plan item D).
 4. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
    on `main` keeping its STATE.md, verify, PR; commit CI `bench-instructions` as the baseline JSON).
 5. Owner: vector MONOLIT logo; curated NAM profiles with written redistribution rights; signing
@@ -38,7 +40,7 @@
 ## Known issues
 - Mac: `../JUCE` is JUCE 9.0.6, taken silently; configure with `-DJUCE_PATH=$PWD/build/_juce/JUCE`
   and re-seal (`codesign --force --deep --sign -`). `docs/Architecture Contract.md` is git-ignored.
-- Cloud containers lack JUCE's Linux headers (Xrandr): `apt-get install libx11-dev libxrandr-dev
+- Cloud containers lack JUCE's Linux headers (Xrandr): `apt-get update`, then `apt-get install libx11-dev libxrandr-dev
   libxinerama-dev libxcursor-dev libxext-dev libasound2-dev libfreetype6-dev libcurl4-openssl-dev`.
 - Debug `PluginProcessor` is near the 1 MB stack in NAM tests (+3 KB overflowed). Drive 0.4 -> 0.5% may click.
 - `verify.sh` never runs the editor. A session saved after a failed load names the failed file.
