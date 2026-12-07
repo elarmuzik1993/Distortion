@@ -4,7 +4,8 @@ Where the plugin is going, version by version. `.agents/STATE.md` holds the next
 this file holds the milestones they serve. A milestone is **done** when its exit criteria are
 met on `main` and its tag is pushed, not when the code is written.
 
-Status: **Released** · **In progress** · **Next** · **Planned** · **Idea** (not committed to)
+Status: **Released** · **In progress** · **Next** · **Planned** · **Experimental** (prototype
+first, then a milestone or dropped) · **Idea** (not committed to)
 
 Last reviewed: 2026-12-07 (after v2.5.0 and PR #113; second pass).
 
@@ -319,14 +320,46 @@ and `RELEASE_CHECKLIST.md` passing in full.
 - **Bug-report backend**: weekly health workflow; watch Discord alerts.
 - **JUCE** stays 7.0.12 with `cmake/PatchJuce.cmake` (GPL v3; JUCE 8's terms differ).
 
+## Experimental (owner, 2026-12-07)
+
+Features worth trying, not yet committed to a version. Each starts as a cheap prototype the
+owner listens to; it joins a milestone only if it earns its place under "do a few things well",
+otherwise it moves to Decided against. Both target the same problem: **808s that vanish on
+phones and laptops**, where most of the audience's listeners hear music.
+
+**Audible sub** (psychoacoustic bass, as in Waves MaxxBass / Renaissance Bass)
+- An 808's fundamental (30-60 Hz) is below what phone and laptop speakers play (about
+  100-150 Hz and up). Adding the sub's own overtones (2x, 3x, 4x) makes the ear fill the
+  missing note back in, so the 808 is still "heard" on small speakers.
+- Built on Sub Guard: generate overtones from the clean low band it already splits off, and add
+  them just above the crossover. The sub stays clean; only its own harmonics are added, never
+  intermodulation with the rest of the sound (what the drive gives with Sub Guard off).
+- No new knob: either it follows Sub Guard and Drive (Sub Guard then means "the sub stays clean
+  but stays audible"), or one Settings switch, off by default.
+- Prototype: render the same 808 with Sub Guard off, Sub Guard on, and Sub Guard on plus
+  overtones (`RenderHarness --signal 808`, plus a rough experimental build for the third);
+  owner listens on a phone and a laptop. Risks: boom and mud at 100-300 Hz against kicks and
+  vocals; feeling like a separate effect.
+
+**Phone check** (a listening mode, pairs with Delta listen in v2.9)
+- A momentary or latched button that makes Sledge's output sound like a phone speaker: the
+  signal summed to mono, then a phone speaker's EQ curve (steep high-pass around 150-200 Hz,
+  low-pass around 8-10 kHz, a small-speaker bump in the upper mids). Lets the producer hear
+  whether the 808 survives, without leaving the DAW or bouncing to a phone.
+- A monitoring aid only: never saved on in a session, never in a render by default, with a
+  clear "PHONE" indicator while it plays (the Delta rules). It hears only the track Sledge is
+  on, so it checks the 808 itself, not the whole mix; say so in the user guide.
+- The mono half also checks Keep Stereo Width (v2.9) and phase problems on stereo 808s.
+- Prototype: a fixed filter chain after the output limiter, measured against a recorded phone
+  speaker response (own recording, so no licence question); the Telephone EQ shape in
+  `Source/EqShapes.h` is a starting point but is a creative band-pass, not a speaker.
+- Natural test bench for Audible sub: an 808 with and without it, through Phone check.
+
 ## Ideas (not committed to)
 
 - Touch sensitivity: take the transient tamer out of the drive's level path (pairs with the
   v2.10 Follow wave).
 - Clip blending between a clip type and a NAM profile.
-- **Audible sub (owner still thinking)**: harmonics of the sub added above Sub Guard's
-  crossover, so 808s carry on phones and laptops (as in MaxxBass / RBass). Fits the audience;
-  open question is whether it belongs in Sledge or crowds the 808 workflow.
 - **Plugin formats**: CLAP (open, free to build with the `clap-juce-extensions` project; Bitwig,
   Reaper and FL Studio support it; check both before planning) and AAX (Pro Tools; needs a
   PACE / iLok signing account and Avid's developer programme; few of the audience use Pro
