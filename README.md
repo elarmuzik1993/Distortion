@@ -60,8 +60,8 @@ download against `SHA256SUMS`.
 
 The Windows installer replaces any previous version cleanly and installs the
 Microsoft VC++ runtime if the machine is missing it — required on clean
-Windows 10 installs. If you use the plain ZIP instead, install
-[the runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) yourself.
+Windows 10 installs. The plain ZIP avoids the SmartScreen prompt and carries the
+same runtime installer (`vc_redist.x64.exe`); run it if the plugin does not load.
 
 > **Builds are currently unsigned.** On Windows, SmartScreen shows an
 > "unrecognised app" warning — **More info → Run anyway**, or use the ZIP, which

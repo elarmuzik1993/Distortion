@@ -29,7 +29,7 @@ existing UI without a new panel. When in doubt, improve what exists instead of a
 |---|---|---|---|
 | v2.4 | NAM profiles, Shape, Sub Guard, 31-band EQ | Released 2026-11-03 | |
 | v2.5 | CLIP / NAM switch, EQ end filters, installers | Released 2026-11-25 | |
-| **v2.6** | **Gentle Drive** | **In progress**: code merged, owner checks left | Owner listening and host checks, release checklist restored and passed |
+| **v2.6** | **Gentle Drive** | **In progress**: code merged, owner checks left | Owner listening and host checks, `RELEASE_CHECKLIST.md` passed |
 | v2.7 | EXTREME 2x (XXX mode): folding voicing, drawable transfer curve (may follow), JUCE badge off | Next: design not started | Design in `docs/plans/`, owner listening |
 | v2.8 | Cleaner tone (aliasing, harmonics, low end) | Planned | Measured gains in `docs/MEASUREMENTS.md`, goldens regenerated |
 | v2.9 | Compare & Mix: A/B, Keep Stereo Width switch, Delta listen | Planned | Owner checks in a host, sessions and presets unaffected when off |
