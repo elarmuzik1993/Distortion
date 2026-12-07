@@ -329,8 +329,8 @@ and `RELEASE_CHECKLIST.md` passing in full.
   open question is whether it belongs in Sledge or crowds the 808 workflow.
 - **Plugin formats**: CLAP (open, free to build with the `clap-juce-extensions` project; Bitwig,
   Reaper and FL Studio support it; check both before planning) and AAX (Pro Tools; needs a
-  PACE / iLok signing account and Avid's
-  developer programme; few of the audience use Pro Tools). Neither is planned.
+  PACE / iLok signing account and Avid's developer programme; few of the audience use Pro
+  Tools). Neither is planned.
 
 ## Decided against
 
