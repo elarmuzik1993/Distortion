@@ -27,9 +27,9 @@ much cheaper than finding out in review.
 You need CMake 3.22+ and a C++17 compiler. **JUCE 7.0.12 is fetched
 automatically** by CMake at a pinned tag — you do not install it yourself.
 
-Platform extras: ALSA development libraries on Linux
-(`libasound2-dev`, plus `libcurl4-openssl-dev` for `juce_core`), Xcode
-command-line tools on macOS.
+Platform extras: on Linux, JUCE's development headers (Debian/Ubuntu names:
+`libasound2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev libxrandr-dev
+libxinerama-dev libxcursor-dev libxext-dev`); Xcode command-line tools on macOS.
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -40,13 +40,13 @@ The built plugin lands in `build/Distortion_artefacts/Release/VST3/`.
 
 ## Before you open a pull request
 
-**Run the tests.** 3100+ assertions, a JUCE `UnitTest` runner covering DSP,
+**Run the tests.** 7000+ assertions, a JUCE `UnitTest` runner covering DSP,
 compression, LFO, `processBlock`, thread safety, sample rates from 44.1k to 192k,
 the graphic EQ, state I/O, factory presets and settings persistence.
 
 ```bash
 cmake --build build --target DistortionTests
-./build/DistortionTests_artefacts/Debug/DistortionTests
+./build/DistortionTests_artefacts/Release/DistortionTests
 ```
 
 **Add a test for what you changed.** A bugfix without a failing-then-passing test

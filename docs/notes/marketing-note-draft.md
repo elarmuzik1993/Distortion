@@ -1,5 +1,9 @@
 # Project: Distortion (Market-Ready Release Note)
 
+> **Out of date draft (pre-v2.4), kept for reference only.** It predates the Sledge name, NAM
+> profiles, the graphic EQ and Shape, and some claims are wrong (the dry path is aligned through a
+> matched oversampler, not fractional delay). Rewrite it for the v3.0 launch before using any of it.
+
 ## **Headline: Grit without the Guilt.**
 ### *A Studio-Grade Saturation Processor built for the modern mix.*
 
