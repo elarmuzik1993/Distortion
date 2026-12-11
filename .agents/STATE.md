@@ -6,23 +6,21 @@
 - Unreleased (CHANGELOG) = v2.6 "Gentle Drive": gentle drive (`Source/DriveTaper.h`, state v5;
   owner approved), auto-gain, Decimator, Tone LFO glide (not yet heard), less CPU, Randomize
   NAM / history / Mutate, EQ shapes, knobs Drive / Blend / Harmonics, outline logo (stopgap).
-- NAM profiles: linked folders read in place (PROFILE > Add profile folder / Find profiles on
-  this computer, offered at the top of the menu), a cache so sessions survive a moved file, copies listed once and
-  never imported twice, a TONE3000 link for newcomers
-  (`docs/plans/2026-12-11-profile-folders-design.md`, AGENTS.md "Linked profile folders").
+- NAM profiles: 28 factory captures (viciousaudio, CC BY) seeded into `<library>/Factory`;
+  linked folders read in place (PROFILE > Add profile folder / Find profiles, offered at the
+  menu's top); a cache so sessions survive a moved file; copies listed once, never imported
+  twice; a TONE3000 link (`docs/plans/2026-12-11-profile-folders-design.md`).
 - `ROADMAP.md`: milestones v2.6 to v3.0, experiments, decisions. Measurements: `docs/MEASUREMENTS.md`.
 - `verify.sh` passes 2026-12-11 (Windows, 7480 assertions).
 
 ## Next
-1. Factory profiles (`feat/factory-profiles`: 28 viciousaudio CC BY captures seeded into
-   `<library>/Factory`): rebase on `main` (overlaps `ProfileLibrary` and AGENTS.md), verify, merge.
-2. Owner, in a host: the PROFILE menu (TONE3000 link, Add profile folder, Find profiles, Remove
-   from Sledge), the search window, dropping a renamed copy ("already in your library").
-3. v2.6 release (ROADMAP v2.6 checklist): owner hears a fast Tone LFO, decides MIX -> Dry/Wet and
+1. Owner, in a host: the PROFILE menu (the search offer at its top, TONE3000 link, Add profile
+   folder, Remove from Sledge), the search window, dropping a renamed copy, factory seeding.
+2. v2.6 release (ROADMAP v2.6 checklist): owner hears a fast Tone LFO, decides MIX -> Dry/Wet and
    Bit Crusher's migrated steps, tries Report a Bug and Randomize in a host; backend health run;
    restore `RELEASE_CHECKLIST.md` / `docs/DAW_QA_matrix.md` (untracked); bump and tag.
-4. v2.7 XXX mode: brainstorm into `docs/plans/` (crush, folding voicing, tamer off, how it switches).
-5. Owner, Mac: land local `feat/bench-harness` (rebase on `main`, verify, PR). Vector logo; signing.
+3. v2.7 XXX mode: brainstorm into `docs/plans/` (crush, folding voicing, tamer off, how it switches).
+4. Owner, Mac: land local `feat/bench-harness` (rebase on `main`, verify, PR). Vector logo; signing.
 
 ## Decisions
 - Audience (owner): bedroom trap / experimental producers, not guitarists; Sledge is saturation,
