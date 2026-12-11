@@ -2,6 +2,9 @@
 
 #include <JuceHeader.h>
 #include <functional>
+#include <map>
+#include <mutex>
+#include <vector>
 
 // The user's NAM profile library: a folder Sledge owns, next to Presets, that the
 // browser arrows step through. A profile loaded from anywhere else is copied in
@@ -16,13 +19,91 @@ class ProfileLibrary
 public:
     explicit ProfileLibrary(juce::File rootFolder) : root(std::move(rootFolder)) {}
 
+    // A library that also lists the profiles in folders the user linked, read in
+    // place (docs/plans/2026-12-11-profile-folders-design.md), and that looks in
+    // `cacheFolder` (copies of linked profiles sessions used) when finding a
+    // profile by content.
+    ProfileLibrary(juce::File rootFolder, juce::Array<juce::File> linkedFolders, juce::File cacheFolder = {})
+        : root(std::move(rootFolder)), linked(std::move(linkedFolders)), cache(std::move(cacheFolder)) {}
+
+    static constexpr int kLinkedMaxDepth = 6;         // subfolder levels read in a linked folder
+    static constexpr int kLinkedMaxProfiles = 2000;   // per linked folder
+
+    // The linked folders that are actually read: not the library or inside it, not
+    // inside another linked folder, each once. Missing folders stay (they list nothing).
+    juce::Array<juce::File> effectiveLinkedFolders() const;
+
+    // Where list() found `file`: the library (-1) or the linked folder at this index
+    // of effectiveLinkedFolders(). -2 if it is in neither.
+    int sourceOf(const juce::File& file) const;
+
+    // Where the cache keeps a linked profile with this fingerprint (invalid without a cache).
+    juce::File cachedCopy(const juce::String& fingerprint) const;
+    // Copies a profile from outside the library into the cache, once, so a session
+    // that used it still opens after it is moved. Returns the cached copy, or an
+    // invalid File for a library file, no cache, or a failed copy. `knownFingerprint`
+    // saves hashing the file again when the caller has it.
+    juce::File rememberInCache(const juce::File& file, const juce::String& knownFingerprint = {}) const;
+
+    const juce::Array<juce::File>& getLinkedFolders() const noexcept { return linked; }
+
+    // How a profile reads in the menu and on the card: its path in the library
+    // ("Factory/viciousaudio/Cali High Gain.nam"), or a linked folder's label and
+    // its path there ("TONE3000 Library/AMPS/x.nam"); else its file name.
+    juce::String displayPath(const juce::File& file) const;
+    // A linked folder's name, with its parent's when the name alone says nothing
+    // ("TONE3000 Library", not "Library").
+    static juce::String folderLabel(const juce::File& folder);
+
+    // settings.xml keeps linked folders as absolute paths, one per line.
+    static juce::Array<juce::File> parseFolderList(const juce::String& text);
+    static juce::String formatFolderList(const juce::Array<juce::File>& folders);
+
+    // Folders where apps keep downloaded profiles (the TONE3000 desktop app's
+    // library), searched first. Only the ones that exist.
+    static juce::Array<juce::File> knownAppFolders();
+
+    // ---- Find profiles on this computer ----
+    struct FoundFolder
+    {
+        juce::File folder;
+        int profiles = 0;     // .nam files under it, to the linked depth
+    };
+    struct SearchOptions
+    {
+        juce::Array<juce::File> roots;          // where to walk
+        juce::Array<juce::File> knownFirst;     // app folders checked before the walk
+        juce::Array<juce::File> exclude;        // the library, folders already linked
+        juce::Array<juce::File> neverCollapseTo; // home, Desktop, Documents, Downloads...
+        int maxDepth = 24;
+    };
+    // Walks `roots` (skipping system and app folders, hidden folders and
+    // symlinks) and returns the folders that hold profiles, a pack's subfolders
+    // collapsed into the pack. `shouldStop` is polled between folders; `progress`
+    // gets (folders scanned, profiles found). Pure apart from reading directories.
+    static juce::Array<FoundFolder> findProfileFolders(const SearchOptions& options,
+                                                       const std::function<bool()>& shouldStop = nullptr,
+                                                       const std::function<void(int, int)>& progress = nullptr);
+    static bool isSkippedFolderName(const juce::String& name);
+
+    // The search of the whole computer: each fixed drive on Windows, home and
+    // /Volumes on macOS, home, /mnt and /media on Linux; the library, linked
+    // folders, cache and app data left out.
+    SearchOptions computerSearchOptions() const;
+
     // <app data>/Monolit Beatz/Sledge Distortion/Profiles
     static juce::File defaultRoot();
+
+    // Where to send someone who has no profiles yet: TONE3000, the free site most
+    // NAM captures are shared on. The PROFILE menu and the search window link it.
+    static constexpr const char* moreProfilesUrl = "https://www.tone3000.com";
+    static void openMoreProfilesPage() { juce::URL(moreProfilesUrl).launchInDefaultBrowser(); }
 
     const juce::File& getRoot() const noexcept { return root; }
 
     // Every .nam file under the root, subfolders included, in natural order of
-    // their paths relative to the root ("amp 2" before "amp 10").
+    // their paths relative to the root ("amp 2" before "amp 10"); then each
+    // linked folder's, in the order linked, the same way.
     juce::Array<juce::File> list() const;
 
     bool contains(const juce::File& file) const;
@@ -49,7 +130,9 @@ public:
     // already in the library comes back as it is. A same-named file with the same
     // content is reused; different content gets " (2)", " (3)" and so on. Returns
     // an invalid File and fills errorOut when the copy fails.
-    juce::File import(const juce::File& source, juce::String& errorOut) const;
+    // The same content already in the library under another name is reused too
+    // (`alreadyThere` is set), so a profile is never copied in twice.
+    juce::File import(const juce::File& source, juce::String& errorOut, bool* alreadyThere = nullptr) const;
 
     // Imports several files, as "Load profile..." does. `check` vets each one first
     // and returns why it isn't a usable profile, naming the file (empty when it
@@ -60,6 +143,7 @@ public:
     {
         juce::Array<juce::File> loadable;   // in the order given; the library's copies where they could be made
         juce::StringArray problems;         // one line per file skipped or left outside the library
+        juce::StringArray alreadyThere;     // one line per file the library already had under another name
     };
     ImportResult importAll(const juce::Array<juce::File>& sources,
                            const std::function<juce::String(const juce::File&)>& check) const;
@@ -104,6 +188,30 @@ public:
     juce::File findByFingerprint(const juce::String& fingerprint,
                                  const juce::String& preferredName = {}) const;
 
+    // A profile file as a listing finds it (size and date from the same read).
+    struct Entry
+    {
+        juce::File file;
+        juce::int64 size = 0;
+        juce::Time modified;
+    };
+
 private:
+    // What list() shows, plus where each hidden copy's twin is listed, so stepping
+    // or picking from a copy (a session that loaded it) works from the one shown.
+    struct Listing
+    {
+        juce::Array<juce::File> files;
+        std::map<juce::String, int> twinOf;
+        int indexOf(const juce::File& file) const;
+    };
+    std::vector<Entry> allEntries() const;   // every profile, copies included, in list order
+    Listing listing() const;
+    juce::File findCopyInLibrary(const juce::File& source) const;
+    static void listFolder(const juce::File& folder, const juce::File& skipSubtree, int maxDepth, int maxCount,
+                           bool followLinks, std::vector<Entry>& out);
+
     juce::File root;
+    juce::Array<juce::File> linked;
+    juce::File cache;
 };

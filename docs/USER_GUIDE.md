@@ -68,15 +68,30 @@ EQ.
 NAM (Neural Amp Modeler) profiles are `.nam` files that capture a real amp or pedal. Many
 are free to download online.
 
+- **Where profiles come from**: a NAM profile is a capture of a real amp or pedal, made with
+  Neural Amp Modeler. Thousands are shared for free on **TONE3000** (tone3000.com): PROFILE →
+  **Get more profiles at TONE3000 (free)...** opens it in your browser. Download a tone there,
+  unzip it if needed, and drop its `.nam` files on Sledge. Check each tone's licence on its
+  page before sharing the files yourself.
 - **Load profiles**: click **PROFILE** and choose **Load profile...** (you can pick several),
   or simply **drag `.nam` files or whole folders onto the plugin window**. They are copied
   into Sledge's own Profiles folder, so your projects keep working if you move or delete the
-  originals.
+  originals. A profile already in the library, even under another name, is not copied again:
+  Sledge tells you which file it already has and loads that.
 - **Factory profiles**: Sledge comes with a set of profiles, which it puts in the
   **Factory** folder of your library the first time it runs. Delete any you don't want;
   they won't come back. Their creators and licences are listed in THIRD-PARTY-NOTICES.md.
+- **Use the profiles you already have**: PROFILE → **Find profiles on this computer...** looks
+  for folders of `.nam` files (your TONE3000 downloads, packs you unzipped) and lists them
+  with tick boxes; the ones you keep ticked are added to the browser. Or add one folder with
+  **Add profile folder...**. Nothing is copied: the profiles stay where they are, and new ones
+  you put in those folders show up on their own. Each folder gets its own entry in the PROFILE
+  menu, with **Remove from Sledge**. Until you have searched or added a folder, the PROFILE
+  menu asks at its top: **Already have NAM profiles? Find them on this computer...**
 - **Browse**: the small arrows on the ends of the PROFILE button step through your library.
-  A card shows the name of each profile as it loads.
+  A card shows the name of each profile as it loads. The same profile in two places (renamed,
+  or in the library and in a linked folder) is listed once, so the arrows and Randomize never
+  play it twice.
 - **Switch engines**: the **CLIP / NAM** switch flips between the clip types and the loaded
   profile without reloading. With nothing loaded, NAM brings back your last profile.
 - **Remove**: PROFILE → **Clear profile**. **Show library folder** opens the folder in your

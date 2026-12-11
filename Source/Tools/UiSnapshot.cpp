@@ -214,7 +214,8 @@ int main(int argc, char* argv[])
                 "  --settings       open the Settings panel\n"
                 "  --xy-touch       XY Morph pad held (puck, crosshair, readout)\n"
                 "  --drop-hint      a .nam file dragged over the window\n"
-                "  --eq             Graphic EQ overlay with a drawn curve (low cut, notch, air)\n";
+                "  --eq             Graphic EQ overlay with a drawn curve (low cut, notch, air)\n"
+                "  --profile-search the Find profiles window: its intro, a search's results and an empty search\n";
             return 0;
         }
     }
@@ -225,7 +226,7 @@ int main(int argc, char* argv[])
     bool extreme = false;
     bool signal = false;
     float shapeValue = 0.0f;
-    bool hasShape = false, legacy = false, profileCard = false, engineClip = false, settings = false, xyTouch = false, dropHint = false, eq = false;
+    bool hasShape = false, legacy = false, profileCard = false, engineClip = false, settings = false, xyTouch = false, dropHint = false, eq = false, profileSearch = false;
     juce::String profilePath;
     for (int i = 1; i < argc; ++i)
     {
@@ -244,6 +245,7 @@ int main(int argc, char* argv[])
         else if (t == "--xy-touch")              xyTouch   = true;
         else if (t == "--drop-hint")             dropHint  = true;
         else if (t == "--eq")                    eq        = true;
+        else if (t == "--profile-search")        profileSearch = true;
     }
 
     // Collapsed (scope folded away) is the other fold state. The harness drives it
@@ -258,6 +260,67 @@ int main(int argc, char* argv[])
 
     auto dir = juce::File::getCurrentWorkingDirectory().getChildFile(outDir);
     dir.createDirectory();
+
+    // The "Find profiles" window on its own: its intro, then the results
+    // of a real search over a scratch disk.
+    if (profileSearch)
+    {
+        const auto disk = scratchRoot.getChildFile("disk");
+        for (const auto* path : { "Users/me/AppData/Roaming/TONE3000/Library/Cali.nam",
+                                  "Users/me/Desktop/NAM Packs/Amps/a.nam", "Users/me/Desktop/NAM Packs/Amps/b.nam",
+                                  "Users/me/Desktop/NAM Packs/Pedals/c.nam",
+                                  "Users/me/Documents/Two notes/Captures/d.nam", "Users/me/Downloads/e.nam" })
+        {
+            const auto f = disk.getChildFile(path);
+            f.getParentDirectory().createDirectory();
+            f.replaceWithText("{}");
+        }
+        ProfileLibrary::SearchOptions options;
+        options.roots = { disk };
+        options.knownFirst = { disk.getChildFile("Users/me/AppData/Roaming/TONE3000/Library") };
+        const auto home = disk.getChildFile("Users/me");
+        options.neverCollapseTo = { home, home.getChildFile("Desktop"), home.getChildFile("Documents"),
+                                    home.getChildFile("Downloads") };
+
+        auto render = [&](ProfileSearchContent& content, const juce::String& name)
+        {
+            juce::Image image(juce::Image::ARGB, content.getWidth(), content.getHeight(), true);
+            {
+                juce::Graphics g(image);
+                g.fillAll(juce::Colour(0xFF111111));   // the dialog's background
+                content.paintEntireComponent(g, true);
+            }
+            const auto out = dir.getChildFile(name);
+            out.deleteFile();
+            std::unique_ptr<juce::FileOutputStream> stream(out.createOutputStream());
+            juce::PNGImageFormat png;
+            const bool ok = stream != nullptr && png.writeImageToStream(image, *stream);
+            std::cout << "  " << name << (ok ? "  ok" : "  FAILED") << "\n";
+            return ok;
+        };
+        bool ok = true;
+        {
+            ProfileSearchContent intro(options, true, nullptr);
+            ok &= render(intro, "profile-search-intro.png");
+        }
+        {
+            ProfileSearchContent results(options, false, nullptr);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(800);   // the search finishes
+            ok &= render(results, "profile-search-results.png");
+        }
+        {
+            auto nothing = options;
+            nothing.roots = { scratchRoot.getChildFile("empty") };
+            nothing.knownFirst = {};
+            nothing.roots[0].createDirectory();
+            ProfileSearchContent empty(nothing, false, nullptr);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(800);
+            ok &= render(empty, "profile-search-empty.png");
+        }
+        scratchRoot.deleteRecursively();
+        std::cout << (ok ? "OK -> " : "FAILED -> ") << dir.getFullPathName() << "\n";
+        return ok ? 0 : 1;
+    }
 
     PluginProcessor proc;
     proc.setRateAndBufferSizeDetails(44100.0, 512);

@@ -28,6 +28,9 @@ namespace diag
     // The NAM profile library (ProfileLibrary), next to Presets. Not created here:
     // the first import creates it.
     inline juce::File profilesDir()   { return productDir().getChildFile ("Profiles"); }
+    // Copies of profiles from linked folders that a session used, by fingerprint,
+    // so the session still opens after the file is moved. Never browsed.
+    inline juce::File profileCacheDir() { return productDir().getChildFile ("ProfileCache"); }
     inline juce::File installIdFile() { return productDir().getChildFile ("installId"); }
 
     // Holds the UTC date ("YYYY-MM-DD") of the last successfully-sent launch ping, so

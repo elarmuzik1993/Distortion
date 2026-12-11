@@ -9988,6 +9988,239 @@ void ProfileLibraryTests::runTest()
         }
     }
 
+    beginTest("Linked folders list after the library, each file once, overlaps ignored");
+    {
+        ScratchFolder scratch("sledge-linked");
+        const auto lib = scratch.dir.getChildFile("Profiles");
+        scratch.write("Profiles/own.nam", "own");
+        scratch.write("T3K/Library/cali.nam", "cali");
+        scratch.write("T3K/Library/AMPS/satan.nam", "satan");
+        scratch.write("T3K/Library/.cache/hidden.nam", "hidden");
+        scratch.write("Packs/b 10.nam", "b10");
+        scratch.write("Packs/b 2.nam", "b2");
+        const auto t3k = scratch.dir.getChildFile("T3K/Library");
+        const auto packs = scratch.dir.getChildFile("Packs");
+
+        ProfileLibrary library(lib, { t3k, packs, t3k.getChildFile("AMPS"), lib,
+                                      scratch.dir.getChildFile("Profiles/sub"), scratch.dir.getChildFile("unplugged") });
+        expectEquals(relativeNames(library.list(), scratch.dir).joinIntoString("|"),
+                     juce::String("Profiles/own.nam|T3K/Library/AMPS/satan.nam|T3K/Library/cali.nam|Packs/b 2.nam|Packs/b 10.nam"),
+                     "Library first, then each folder in the order linked, natural order, no hidden");
+        expectEquals(library.effectiveLinkedFolders().size(), 3, "T3K, Packs and the missing folder");
+        expectEquals(library.sourceOf(lib.getChildFile("own.nam")), -1);
+        expectEquals(library.sourceOf(packs.getChildFile("b 2.nam")), 1);
+        expectEquals(library.sourceOf(scratch.dir.getChildFile("elsewhere.nam")), -2);
+
+        // A linked folder that holds the library does not list the library twice.
+        ProfileLibrary outer(lib, { scratch.dir });
+        expectEquals(outer.list().size(), 5, "own + 4 linked (hidden skipped), own listed once");
+
+        // Arrows and Randomize walk into linked profiles.
+        expect(library.step(lib.getChildFile("own.nam"), 1) == t3k.getChildFile("AMPS/satan.nam"), "Forward into a linked folder");
+    }
+
+    beginTest("Linked folders round-trip through settings, and read well in the menu");
+    {
+        ScratchFolder scratch("sledge-linked-settings");
+        const auto a = scratch.dir.getChildFile("TONE3000/Library");
+        const auto b = scratch.dir.getChildFile("My Packs");
+        const auto text = ProfileLibrary::formatFolderList({ a, b, a });
+        const auto back = ProfileLibrary::parseFolderList(text + "\n\nnot/absolute\n");
+        expectEquals(back.size(), 2, "Each folder once, relative junk dropped");
+        expect(back[0] == a && back[1] == b, "In order");
+
+        expectEquals(ProfileLibrary::folderLabel(a), juce::String("TONE3000 Library"), "A generic name gets its parent's");
+        expectEquals(ProfileLibrary::folderLabel(b), juce::String("My Packs"));
+
+        const auto lib = scratch.dir.getChildFile("Profiles");
+        const auto own = scratch.write("Profiles/Factory/x.nam", "x");
+        const auto linkedFile = scratch.write("TONE3000/Library/AMPS/y.nam", "y");
+        ProfileLibrary library(lib, { a });
+        expectEquals(library.displayPath(own), juce::String("Factory/x.nam"));
+        expectEquals(library.displayPath(linkedFile), juce::String("TONE3000 Library/AMPS/y.nam"));
+
+        const auto options = library.computerSearchOptions();
+        expect(options.exclude.contains(lib) && options.exclude.contains(a), "The library and linked folders are not searched");
+        expect(! options.roots.isEmpty(), "Something to search");
+    }
+
+    beginTest("The same profile is listed once, wherever and whatever it is called");
+    {
+        ScratchFolder scratch("sledge-dupes");
+        const auto lib = scratch.dir.getChildFile("Profiles");
+        const auto linkedDir = scratch.dir.getChildFile("T3K");
+        const auto own = scratch.write("Profiles/Cali.nam", "the same capture");
+        const auto twin = scratch.write("T3K/cali (copy).nam", "the same capture");
+        const auto other = scratch.write("T3K/Satan.nam", "another capture");
+        scratch.write("T3K/sub/Cali again.nam", "the same capture");
+
+        // Same size and same middle and end, different start: not a copy.
+        juce::String tail;
+        for (int i = 0; i < 4000; ++i)
+            tail << "0123456789";
+        const auto lookAlike1 = scratch.write("T3K/look 1.nam", "A" + tail);
+        const auto lookAlike2 = scratch.write("T3K/look 2.nam", "B" + tail);
+
+        ProfileLibrary library(lib, { linkedDir });
+        expectEquals(relativeNames(library.list(), scratch.dir).joinIntoString("|"),
+                     juce::String("Profiles/Cali.nam|T3K/look 1.nam|T3K/look 2.nam|T3K/Satan.nam"),
+                     "The library's copy is kept, other copies hidden; look-alikes both listed");
+        expect(library.list().contains(lookAlike1) && library.list().contains(lookAlike2));
+
+        expectEquals(library.positionOf(twin).index, 0, "A hidden copy sits where its twin is listed");
+        expect(library.step(twin, 1) == lookAlike1, "Stepping from a hidden copy goes on from its twin");
+        juce::Random random(7);
+        for (int i = 0; i < 50; ++i)
+            expect(library.pickRandom(twin, random) != own, "Randomize never picks the same sound again");
+        expect(library.list().contains(other), "A different profile is still listed");
+    }
+
+    beginTest("Importing a profile the library already has, under any name, reuses it");
+    {
+        ScratchFolder scratch("sledge-dupe-import");
+        ScratchFolder downloads("sledge-dupe-downloads");
+        ProfileLibrary library(scratch.dir);
+        const auto own = scratch.write("Factory/Cali High Gain.nam", "cali bytes");
+        const auto renamed = downloads.write("cali-download.nam", "cali bytes");
+        const auto fresh = downloads.write("Satan.nam", "satan bytes");
+
+        juce::String error;
+        bool alreadyThere = false;
+        expect(library.import(renamed, error, &alreadyThere) == own, "The library's copy comes back");
+        expect(alreadyThere, "And it says so");
+        expect(! scratch.dir.getChildFile("cali-download.nam").exists(), "No second copy");
+
+        const auto result = library.importAll({ renamed, fresh }, nullptr);
+        expectEquals(result.loadable.size(), 2);
+        expect(result.loadable[0] == own, "The copy loads the library's file");
+        expectEquals(result.alreadyThere.size(), 1);
+        expect(result.alreadyThere[0].contains("Factory/Cali High Gain"), result.alreadyThere[0]);
+        expect(scratch.dir.getChildFile("Satan.nam").existsAsFile(), "A new profile is still imported");
+    }
+
+    beginTest("A linked folder is read only so deep");
+    {
+        ScratchFolder scratch("sledge-linked-deep");
+        juce::String deep = "L";
+        for (int i = 0; i < ProfileLibrary::kLinkedMaxDepth; ++i)
+            deep << "/d" << i;
+        scratch.write(deep + "/at-limit.nam", "ok");
+        scratch.write(deep + "/one-more/too-deep.nam", "no");
+        ProfileLibrary library(scratch.dir.getChildFile("lib"), { scratch.dir.getChildFile("L") });
+        expectEquals(relativeNames(library.list(), scratch.dir).joinIntoString("|"), deep + "/at-limit.nam");
+    }
+
+    beginTest("A session finds a moved linked profile in the cache");
+    {
+        ScratchFolder scratch("sledge-linked-cache");
+        const auto linkedFile = scratch.write("Downloads/amp.nam", "model bytes");
+        const auto print = ProfileLibrary::fingerprint(linkedFile);
+        ProfileLibrary library(scratch.dir.getChildFile("Profiles"), { scratch.dir.getChildFile("Downloads") },
+                               scratch.dir.getChildFile("ProfileCache"));
+
+        expect(library.findByFingerprint(print, "amp.nam") == linkedFile, "Found in its linked folder");
+        const auto cached = library.rememberInCache(linkedFile);
+        expect(cached.existsAsFile(), "Cached once it played");
+        expect(library.rememberInCache(linkedFile) == cached, "Not copied twice");
+        expect(ProfileLibrary(library.getRoot()).rememberInCache(linkedFile) == juce::File(), "No cache: nothing");
+
+        linkedFile.deleteFile();
+        expect(library.findByFingerprint(print, "amp.nam") == cached, "Gone from its folder: the cached copy");
+        expect(! library.list().contains(cached), "The cache is never browsed");
+    }
+
+    beginTest("Finding profiles on a computer: packs collapse, system folders are skipped");
+    {
+        ScratchFolder disk("sledge-disk");
+        const auto home = disk.dir.getChildFile("Users/me");
+        disk.write("Users/me/Desktop/Pack/amp1/a.nam", "a");
+        disk.write("Users/me/Desktop/Pack/amp2/b.nam", "b");
+        disk.write("Users/me/Desktop/Pack/amp2/c.nam", "c");
+        disk.write("Users/me/Downloads/x.nam", "x");
+        disk.write("Users/me/Documents/NAM/y.nam", "y");
+        disk.write("Users/me/Music/z.nam", "z");
+        disk.write("Users/me/AppData/Roaming/TONE3000/Library/t.nam", "t");
+        disk.write("Users/me/AppData/Local/Junk/j.nam", "j");
+        disk.write("Users/me/.hidden/h.nam", "h");
+        disk.write("Windows/w.nam", "w");
+        disk.write("Users/me/Sledge/Profiles/own.nam", "own");
+        disk.write("Users/me/Linked/l.nam", "l");
+        disk.write("Program Files/Common Files/VST3/Other.vst3/Contents/Resources/p.nam", "p");
+        disk.write("Users/me/Plugins/Sledge Distortion.vst3/Contents/Resources/Profiles/f.nam", "f");
+        disk.write("Users/me/code/build/_deps/nam_core-src/example_models/e.nam", "e");
+
+        ProfileLibrary::SearchOptions options;
+        options.roots = { disk.dir };
+        options.knownFirst = { home.getChildFile("AppData/Roaming/TONE3000/Library") };
+        options.exclude = { home.getChildFile("Sledge/Profiles"), home.getChildFile("Linked") };
+        options.neverCollapseTo = { home, home.getChildFile("Desktop"), home.getChildFile("Documents"),
+                                    home.getChildFile("Downloads"), home.getChildFile("Music") };
+        int lastFound = -1;
+        const auto found = ProfileLibrary::findProfileFolders(options, nullptr, [&](int, int p) { lastFound = p; });
+
+        juce::StringArray rows;
+        for (const auto& f : found)
+            rows.add(f.folder.getRelativePathFrom(disk.dir).replaceCharacter('\\', '/') + ":" + juce::String(f.profiles));
+        expectEquals(rows.joinIntoString("|"),
+                     juce::String("Users/me/AppData/Roaming/TONE3000/Library:1|Users/me/Desktop/Pack:3|"
+                                  "Users/me/Documents/NAM:1|Users/me/Downloads:1|Users/me/Music:1"),
+                     "Known app folder first, then by count; the pack is one row; no system, hidden, "
+                     "AppData (outside the known folder), library or linked folders");
+        expectEquals(lastFound, 7, "Progress reports every profile found");
+
+        int polls = 0;
+        expect(ProfileLibrary::findProfileFolders(options, [&] { return ++polls > 3; }).size() <= 1,
+               "Cancel stops the walk early");
+    }
+
+    beginTest("Listing a large linked folder is quick enough for the arrows");
+    {
+        ScratchFolder scratch("sledge-linked-big");
+        // Each its own size, as real captures almost always are (their weights are
+        // text), so this times the walk; equal sizes cost a read each, once.
+        for (int i = 0; i < ProfileLibrary::kLinkedMaxProfiles + 100; ++i)
+            scratch.write("Big/pack " + juce::String(i % 50) + "/amp " + juce::String(i) + ".nam",
+                          juce::String::repeatedString("x", i + 1));
+        ProfileLibrary library(scratch.dir.getChildFile("lib"), { scratch.dir.getChildFile("Big") });
+
+        ProfileLibrary sameAsLibrary(scratch.dir.getChildFile("Big"));
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const auto ownCount = sameAsLibrary.list().size();
+        const auto ownMs = juce::Time::getMillisecondCounterHiRes() - t0;
+        expect(ownMs < 500.0 && ownCount == ProfileLibrary::kLinkedMaxProfiles + 100, "Library list of " + juce::String(ownCount) + " took " + juce::String(ownMs, 1) + " ms");
+
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        const auto files = library.list();
+        const auto ms = juce::Time::getMillisecondCounterHiRes() - start;
+        logMessage("list() of a linked folder with " + juce::String(ProfileLibrary::kLinkedMaxProfiles + 100)
+                   + " profiles: " + juce::String(ms, 1) + " ms, " + juce::String(files.size()) + " listed");
+        expectEquals(files.size(), ProfileLibrary::kLinkedMaxProfiles, "Capped");
+        expect(ms < 500.0, "Linked list took " + juce::String(ms, 1) + " ms");
+    }
+
+    if (juce::SystemStats::getEnvironmentVariable("DISTORTION_SCAN_REAL", {}).isNotEmpty())
+    {
+        beginTest("Sandbox: find profiles on this machine (read-only, opt-in)");
+        const auto home = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
+        ProfileLibrary::SearchOptions options;
+        options.roots = { home };
+        options.knownFirst = { juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                   .getChildFile("TONE3000").getChildFile("Library") };
+        options.exclude = { ProfileLibrary::defaultRoot() };
+        for (const auto* name : { "Desktop", "Documents", "Downloads", "Music" })
+            options.neverCollapseTo.add(home.getChildFile(name));
+        options.neverCollapseTo.add(home);
+
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        int folders = 0;
+        const auto found = ProfileLibrary::findProfileFolders(options, nullptr, [&](int f, int) { folders = f; });
+        std::printf("%s\n", juce::String("Scanned " + juce::String(folders) + " folders in "
+                   + juce::String((juce::Time::getMillisecondCounterHiRes() - start) / 1000.0, 1) + " s").toRawUTF8());
+        for (const auto& f : found)
+            std::printf("%s\n", ("  " + juce::String(f.profiles).paddedLeft(' ', 5) + "  " + f.folder.getFullPathName()).toRawUTF8());
+        expect(true);
+    }
+
     beginTest("Checking a profile vets it without loading it for playback");
     {
         ScratchFolder scratch("sledge-check");
@@ -10056,6 +10289,48 @@ void ProfileLibraryTests::runTest()
         expect(library.findByFingerprint(ProfileLibrary::fingerprint(c), "a.nam") == c,
                "A same-named file with other content is skipped");
         expect(library.findByFingerprint({}) == juce::File(), "No fingerprint finds nothing");
+    }
+
+    beginTest("A profile played from a linked folder is browsed in place and survives being deleted");
+    {
+        ScratchFolder libraryFolder("sledge-library");
+        ScratchFolder linkedFolder("sledge-linked");
+        ScratchFolder cacheFolder("sledge-cache");
+        const auto linkedFile = linkedFolder.dir.getChildFile("amps/wavenet.nam");
+        linkedFile.getParentDirectory().createDirectory();
+        expect(namTestModel("wavenet.nam").copyFileTo(linkedFile), "Test model copied");
+
+        juce::MemoryBlock saved;
+        {
+            PluginProcessor processor;
+            processor.setProfileLibraryRoot(libraryFolder.dir);
+            processor.setProfileCacheRoot(cacheFolder.dir);
+            processor.setLinkedProfileFolders({ linkedFolder.dir });
+            prepareForProfileTest(processor);
+
+            const auto library = processor.getProfileLibrary();
+            expect(library.list().contains(linkedFile), "The linked profile is in the browser");
+            expectEquals(library.displayPath(linkedFile),
+                         ProfileLibrary::folderLabel(linkedFolder.dir) + "/amps/wavenet.nam");
+
+            expect(processor.loadProfileBlocking(linkedFile), "Plays from where it is");
+            expectEquals(processor.getProfileStatus().path, linkedFile.getFullPathName(), "Not copied into the library");
+            expect(! libraryFolder.dir.getChildFile("wavenet.nam").exists(), "The library is untouched");
+            expect(cacheFolder.dir.getChildFile(processor.getProfileStatus().fingerprint + ".nam").existsAsFile(),
+                   "A cached copy was kept");
+            processor.getStateInformation(saved);
+        }
+
+        linkedFile.deleteFile();
+
+        PluginProcessor restored;
+        restored.setProfileLibraryRoot(libraryFolder.dir);
+        restored.setProfileCacheRoot(cacheFolder.dir);
+        restored.setLinkedProfileFolders({ linkedFolder.dir });
+        prepareForProfileTest(restored);
+        restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        expect(waitForProfileLoad(restored), "Restore finished");
+        expect(restored.isProfileLoaded(), "The cached copy stands in for the deleted file");
     }
 
     beginTest("A session whose profile file moved loads the library's copy");

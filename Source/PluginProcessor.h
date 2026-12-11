@@ -401,6 +401,13 @@ public:
     ProfileLibrary getProfileLibrary() const;
     void setProfileLibraryRoot(const juce::File& root);
 
+    // Folders the user linked (settings' profileFolders): listed with the library,
+    // read in place. The editor sets them; the plugin also reads them from
+    // settings at construction. The cache keeps linked profiles a session used.
+    void setLinkedProfileFolders(const juce::Array<juce::File>& folders);
+    juce::Array<juce::File> getLinkedProfileFolders() const;
+    void setProfileCacheRoot(const juce::File& cacheRoot);
+
     // Randomize / Mutate back and forward. Here rather than in the editor so it
     // outlives the window. Message thread only; never saved with the session.
     RandomizeHistory& getRandomizeHistory() noexcept { return randomizeHistory; }
@@ -913,6 +920,8 @@ private:
     ProfileStatus profileStatus;
     juce::String lastClearedProfilePath;                // under profileStatusLock
     juce::File profileLibraryRoot;                      // under profileStatusLock
+    juce::Array<juce::File> linkedProfileFolders;       // under profileStatusLock
+    juce::File profileCacheRoot;                        // under profileStatusLock
     juce::File startupProfile;                          // set before the first prepareToPlay
     std::atomic<bool> profileIntentKnown { false };     // a session, load or clear came first
     std::atomic<int> stagedRefreshesInFlight { 0 };    // staged profiles out on the loader being re-prepared

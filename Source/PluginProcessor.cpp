@@ -183,6 +183,7 @@ PluginProcessor::PluginProcessor()
     // appdata I/O and starts no drain; tests opt in via initDiagnosticsForTesting().
    #if ! (defined (DISTORTION_UNIT_TEST) && DISTORTION_UNIT_TEST)
     profileLibraryRoot = ProfileLibrary::defaultRoot();
+    profileCacheRoot = diag::profileCacheDir();
 
     // Copy the profiles that ship in the bundle into the library (once each, so a
     // deleted one stays deleted). Real wrappers only: the console tools have no bundle.
@@ -192,6 +193,7 @@ PluginProcessor::PluginProcessor()
     if (auto xml = juce::parseXML (diag::settingsFile()))
     {
         bugReportsEnabled.store (xml->getBoolAttribute ("bugReports", true));
+        linkedProfileFolders = ProfileLibrary::parseFolderList (xml->getStringAttribute ("profileFolders"));
 
         // Never in the console tools (no wrapper): renders and soaks must not
         // depend on what this machine last loaded.
@@ -2430,7 +2432,25 @@ bool PluginProcessor::loadProfileBlocking(const juce::File& file, const juce::St
 ProfileLibrary PluginProcessor::getProfileLibrary() const
 {
     const juce::ScopedLock sl(profileStatusLock);
-    return ProfileLibrary(profileLibraryRoot);
+    return ProfileLibrary(profileLibraryRoot, linkedProfileFolders, profileCacheRoot);
+}
+
+void PluginProcessor::setLinkedProfileFolders(const juce::Array<juce::File>& folders)
+{
+    const juce::ScopedLock sl(profileStatusLock);
+    linkedProfileFolders = folders;
+}
+
+juce::Array<juce::File> PluginProcessor::getLinkedProfileFolders() const
+{
+    const juce::ScopedLock sl(profileStatusLock);
+    return linkedProfileFolders;
+}
+
+void PluginProcessor::setProfileCacheRoot(const juce::File& cacheRoot)
+{
+    const juce::ScopedLock sl(profileStatusLock);
+    profileCacheRoot = cacheRoot;
 }
 
 void PluginProcessor::setProfileLibraryRoot(const juce::File& root)
@@ -2472,6 +2492,10 @@ bool PluginProcessor::loadProfileNow(const juce::File& requested, const juce::St
     juce::String error;
     auto profile = NamProfile::load(file, numChannels, sampleRate, maxBlockSize, error);
     const auto fingerprint = profile != nullptr ? ProfileLibrary::fingerprint(file) : juce::String();
+    // A profile from a linked folder: keep a copy, so a session that uses it
+    // still opens after the file is moved (no-op for library files, or once cached).
+    if (profile != nullptr)
+        getProfileLibrary().rememberInCache(file, fingerprint);
 
     const juce::ScopedLock sl(profileStatusLock);
     if (requestId != profileRequestId.load())
