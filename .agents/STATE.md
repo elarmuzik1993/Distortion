@@ -18,17 +18,11 @@
    `<library>/Factory`): rebase on `main` (overlaps `ProfileLibrary` and AGENTS.md), verify, merge.
 2. Owner, in a host: the PROFILE menu (TONE3000 link, Add profile folder, Find profiles, Remove
    from Sledge), the search window, dropping a renamed copy ("already in your library").
-3. v2.6 release (ROADMAP v2.6 checklist). Owner: hear a fast LFO on Tone (Tone near the top, Sub
-   Guard on); rename MIX to Dry/Wet? keep 32 steps for migrated Bit Crusher sessions? In a host:
-   Report a Bug and Randomize (should a preset reset history?). Backend health run, delete
-   `setup-test` rows; release host pass; bump and tag.
-4. v2.7 XXX mode: brainstorm into `docs/plans/` what EXTREME and XXX do beyond push (crush, the
-   folding voicing, tamer off?), how XXX switches, the drawable curve overlay. EXTREME still uses
-   `legacyDrive`, `Voicing{}`.
-5. Restore or rewrite `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md` (named as the release
-   gate; neither is tracked) before tagging v2.6.
-6. Owner, Mac: land local `feat/bench-harness` (`gh auth refresh -h github.com -s workflow`, rebase
-   on `main` keeping its STATE.md, verify, PR). Owner: vector MONOLIT logo; signing (by v2.7).
+3. v2.6 release (ROADMAP v2.6 checklist): owner hears a fast Tone LFO, decides MIX -> Dry/Wet and
+   Bit Crusher's migrated steps, tries Report a Bug and Randomize in a host; backend health run;
+   restore `RELEASE_CHECKLIST.md` / `docs/DAW_QA_matrix.md` (untracked); bump and tag.
+4. v2.7 XXX mode: brainstorm into `docs/plans/` (crush, folding voicing, tamer off, how it switches).
+5. Owner, Mac: land local `feat/bench-harness` (rebase on `main`, verify, PR). Vector logo; signing.
 
 ## Decisions
 - Audience (owner): bedroom trap / experimental producers, not guitarists; Sledge is saturation,
@@ -45,8 +39,7 @@
 ## Known issues
 - Mac: `../JUCE` is JUCE 9.0.6, taken silently; configure with `-DJUCE_PATH=$PWD/build/_juce/JUCE`
   and re-seal (`codesign --force --deep --sign -`). `docs/Architecture Contract.md` is git-ignored.
-- Cloud containers lack JUCE's Linux headers: `apt-get install libx11-dev libxrandr-dev
-  libxinerama-dev libxcursor-dev libxext-dev libasound2-dev libfreetype6-dev libcurl4-openssl-dev`.
+- Cloud containers lack JUCE's Linux headers: `apt-get install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libasound2-dev libfreetype6-dev libcurl4-openssl-dev`.
 - Debug `PluginProcessor` is near the 1 MB stack in NAM tests (+3 KB overflowed). Drive 0.4 -> 0.5% may click.
 - `verify.sh` never runs the editor. A session saved after a failed load names the failed file.
   Decimator's fold drops its fundamental up to 12 dB at hot input. Host bypass freezes the island.
