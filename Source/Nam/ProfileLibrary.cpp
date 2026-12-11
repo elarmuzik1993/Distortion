@@ -1,6 +1,9 @@
 #include "ProfileLibrary.h"
 #include "../Diagnostics/AppPaths.h"
+#include <algorithm>
+#include <limits>
 #include <map>
+#include <mutex>
 #include <set>
 #include <vector>
 
@@ -33,7 +36,10 @@ namespace
         constexpr int span = 16384;
         juce::HeapBlock<juce::uint8> buffer(span);
         juce::uint64 hash = 14695981039346656037ull;
-        for (const auto start : { juce::jmax<juce::int64>(0, size / 2 - span / 2), juce::jmax<juce::int64>(0, size - span) })
+        // std::max, not jmax<int64>: on GCC the explicit argument also tries juce_dsp's
+        // SIMDRegister overload, and SIMDRegister<long long> does not exist on Linux.
+        const juce::int64 none = 0;
+        for (const auto start : { std::max(none, size / 2 - span / 2), std::max(none, size - span) })
         {
             in.setPosition(start);
             const int read = in.read(buffer.get(), span);
