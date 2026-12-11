@@ -1768,13 +1768,18 @@ void PluginEditor::importAndLoadProfiles(const juce::Array<juce::File>& files)
     });
     if (! result.loadable.isEmpty())
         loadLibraryProfile(result.loadable.getFirst(), 0);
-    if (! result.problems.isEmpty())
+    if (! result.problems.isEmpty() || ! result.alreadyThere.isEmpty())
     {
         const bool noneLoaded = result.loadable.isEmpty();
+        juce::StringArray lines(result.problems);
+        lines.addArray(result.alreadyThere);
         juce::AlertWindow::showAsync(juce::MessageBoxOptions()
-                                         .withIconType(juce::MessageBoxIconType::WarningIcon)
-                                         .withTitle(noneLoaded ? "No profile loaded" : "Some profiles were not imported")
-                                         .withMessage(result.problems.joinIntoString("\n"))
+                                         .withIconType(result.problems.isEmpty() ? juce::MessageBoxIconType::InfoIcon
+                                                                                 : juce::MessageBoxIconType::WarningIcon)
+                                         .withTitle(noneLoaded                  ? "No profile loaded"
+                                                    : ! result.problems.isEmpty() ? "Some profiles were not imported"
+                                                                                  : "Already in your library")
+                                         .withMessage(lines.joinIntoString("\n"))
                                          .withButton("OK")
                                          .withAssociatedComponent(this),
                                      nullptr);

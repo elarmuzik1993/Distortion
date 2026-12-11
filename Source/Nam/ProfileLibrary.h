@@ -2,6 +2,9 @@
 
 #include <JuceHeader.h>
 #include <functional>
+#include <map>
+#include <mutex>
+#include <vector>
 
 // The user's NAM profile library: a folder Sledge owns, next to Presets, that the
 // browser arrows step through. A profile loaded from anywhere else is copied in
@@ -122,7 +125,9 @@ public:
     // already in the library comes back as it is. A same-named file with the same
     // content is reused; different content gets " (2)", " (3)" and so on. Returns
     // an invalid File and fills errorOut when the copy fails.
-    juce::File import(const juce::File& source, juce::String& errorOut) const;
+    // The same content already in the library under another name is reused too
+    // (`alreadyThere` is set), so a profile is never copied in twice.
+    juce::File import(const juce::File& source, juce::String& errorOut, bool* alreadyThere = nullptr) const;
 
     // Imports several files, as "Load profile..." does. `check` vets each one first
     // and returns why it isn't a usable profile, naming the file (empty when it
@@ -133,6 +138,7 @@ public:
     {
         juce::Array<juce::File> loadable;   // in the order given; the library's copies where they could be made
         juce::StringArray problems;         // one line per file skipped or left outside the library
+        juce::StringArray alreadyThere;     // one line per file the library already had under another name
     };
     ImportResult importAll(const juce::Array<juce::File>& sources,
                            const std::function<juce::String(const juce::File&)>& check) const;
@@ -177,9 +183,28 @@ public:
     juce::File findByFingerprint(const juce::String& fingerprint,
                                  const juce::String& preferredName = {}) const;
 
+    // A profile file as a listing finds it (size and date from the same read).
+    struct Entry
+    {
+        juce::File file;
+        juce::int64 size = 0;
+        juce::Time modified;
+    };
+
 private:
+    // What list() shows, plus where each hidden copy's twin is listed, so stepping
+    // or picking from a copy (a session that loaded it) works from the one shown.
+    struct Listing
+    {
+        juce::Array<juce::File> files;
+        std::map<juce::String, int> twinOf;
+        int indexOf(const juce::File& file) const;
+    };
+    std::vector<Entry> allEntries() const;   // every profile, copies included, in list order
+    Listing listing() const;
+    juce::File findCopyInLibrary(const juce::File& source) const;
     static void listFolder(const juce::File& folder, const juce::File& skipSubtree, int maxDepth, int maxCount,
-                           juce::Array<juce::File>& out);
+                           bool followLinks, std::vector<Entry>& out);
 
     juce::File root;
     juce::Array<juce::File> linked;

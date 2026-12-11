@@ -10044,6 +10044,60 @@ void ProfileLibraryTests::runTest()
         expect(! options.roots.isEmpty(), "Something to search");
     }
 
+    beginTest("The same profile is listed once, wherever and whatever it is called");
+    {
+        ScratchFolder scratch("sledge-dupes");
+        const auto lib = scratch.dir.getChildFile("Profiles");
+        const auto linkedDir = scratch.dir.getChildFile("T3K");
+        const auto own = scratch.write("Profiles/Cali.nam", "the same capture");
+        const auto twin = scratch.write("T3K/cali (copy).nam", "the same capture");
+        const auto other = scratch.write("T3K/Satan.nam", "another capture");
+        scratch.write("T3K/sub/Cali again.nam", "the same capture");
+
+        // Same size and same middle and end, different start: not a copy.
+        juce::String tail;
+        for (int i = 0; i < 4000; ++i)
+            tail << "0123456789";
+        const auto lookAlike1 = scratch.write("T3K/look 1.nam", "A" + tail);
+        const auto lookAlike2 = scratch.write("T3K/look 2.nam", "B" + tail);
+
+        ProfileLibrary library(lib, { linkedDir });
+        expectEquals(relativeNames(library.list(), scratch.dir).joinIntoString("|"),
+                     juce::String("Profiles/Cali.nam|T3K/look 1.nam|T3K/look 2.nam|T3K/Satan.nam"),
+                     "The library's copy is kept, other copies hidden; look-alikes both listed");
+        expect(library.list().contains(lookAlike1) && library.list().contains(lookAlike2));
+
+        expectEquals(library.positionOf(twin).index, 0, "A hidden copy sits where its twin is listed");
+        expect(library.step(twin, 1) == lookAlike1, "Stepping from a hidden copy goes on from its twin");
+        juce::Random random(7);
+        for (int i = 0; i < 50; ++i)
+            expect(library.pickRandom(twin, random) != own, "Randomize never picks the same sound again");
+        expect(library.list().contains(other), "A different profile is still listed");
+    }
+
+    beginTest("Importing a profile the library already has, under any name, reuses it");
+    {
+        ScratchFolder scratch("sledge-dupe-import");
+        ScratchFolder downloads("sledge-dupe-downloads");
+        ProfileLibrary library(scratch.dir);
+        const auto own = scratch.write("Factory/Cali High Gain.nam", "cali bytes");
+        const auto renamed = downloads.write("cali-download.nam", "cali bytes");
+        const auto fresh = downloads.write("Satan.nam", "satan bytes");
+
+        juce::String error;
+        bool alreadyThere = false;
+        expect(library.import(renamed, error, &alreadyThere) == own, "The library's copy comes back");
+        expect(alreadyThere, "And it says so");
+        expect(! scratch.dir.getChildFile("cali-download.nam").exists(), "No second copy");
+
+        const auto result = library.importAll({ renamed, fresh }, nullptr);
+        expectEquals(result.loadable.size(), 2);
+        expect(result.loadable[0] == own, "The copy loads the library's file");
+        expectEquals(result.alreadyThere.size(), 1);
+        expect(result.alreadyThere[0].contains("Factory/Cali High Gain"), result.alreadyThere[0]);
+        expect(scratch.dir.getChildFile("Satan.nam").existsAsFile(), "A new profile is still imported");
+    }
+
     beginTest("A linked folder is read only so deep");
     {
         ScratchFolder scratch("sledge-linked-deep");
@@ -10122,8 +10176,11 @@ void ProfileLibraryTests::runTest()
     beginTest("Listing a large linked folder is quick enough for the arrows");
     {
         ScratchFolder scratch("sledge-linked-big");
+        // Each its own size, as real captures almost always are (their weights are
+        // text), so this times the walk; equal sizes cost a read each, once.
         for (int i = 0; i < ProfileLibrary::kLinkedMaxProfiles + 100; ++i)
-            scratch.write("Big/pack " + juce::String(i % 50) + "/amp " + juce::String(i) + ".nam", "x");
+            scratch.write("Big/pack " + juce::String(i % 50) + "/amp " + juce::String(i) + ".nam",
+                          juce::String::repeatedString("x", i + 1));
         ProfileLibrary library(scratch.dir.getChildFile("lib"), { scratch.dir.getChildFile("Big") });
 
         ProfileLibrary sameAsLibrary(scratch.dir.getChildFile("Big"));

@@ -9,51 +9,190 @@ juce::File ProfileLibrary::defaultRoot()
     return diag::profilesDir();
 }
 
+
 namespace
 {
-    // Natural order of paths relative to `base` ("amp 2" before "amp 10"), each
-    // relative path worked out once.
-    void sortByRelativePath(juce::Array<juce::File>& files, const juce::File& base)
+    juce::uint64 fnv1a(const juce::uint8* data, size_t size, juce::uint64 hash = 14695981039346656037ull)
     {
-        std::vector<std::pair<juce::String, juce::File>> keyed;
-        keyed.reserve((size_t) files.size());
-        for (const auto& f : files)
-            keyed.emplace_back(f.getRelativePathFrom(base), f);
-        std::sort(keyed.begin(), keyed.end(), [](const auto& a, const auto& b)
-                  { return a.first.compareNatural(b.first) < 0; });
-        files.clearQuick();
-        for (auto& entry : keyed)
-            files.add(std::move(entry.second));
+        for (size_t i = 0; i < size; ++i)
+        {
+            hash ^= data[i];
+            hash *= 1099511628211ull;
+        }
+        return hash;
     }
+
+    // A cheap stand-in for the fingerprint: 16 KB from the middle and 16 KB from
+    // the end. Different captures differ there (weights, metadata), so only true
+    // copies reach the full hash.
+    juce::String quickKey(const juce::File& file, juce::int64 size)
+    {
+        juce::FileInputStream in(file);
+        if (! in.openedOk())
+            return {};
+        constexpr int span = 16384;
+        juce::HeapBlock<juce::uint8> buffer(span);
+        juce::uint64 hash = 14695981039346656037ull;
+        for (const auto start : { juce::jmax<juce::int64>(0, size / 2 - span / 2), juce::jmax<juce::int64>(0, size - span) })
+        {
+            in.setPosition(start);
+            const int read = in.read(buffer.get(), span);
+            if (read > 0)
+                hash = fnv1a(buffer.get(), (size_t) read, hash);
+        }
+        return juce::String::toHexString(static_cast<juce::int64>(hash));
+    }
+
+    // Fingerprints already worked out, by path, kept while the file's size and
+    // date stay the same, so browsing hashes a file once, not on every step.
+    struct PrintCache
+    {
+        struct Entry
+        {
+            juce::int64 size = -1;
+            juce::Time modified;
+            juce::String quick, full;
+        };
+
+        template <typename Make>
+        juce::String get(const juce::File& file, juce::int64 size, juce::Time modified, bool full, Make make)
+        {
+            const auto key = file.getFullPathName();
+            {
+                const std::lock_guard<std::mutex> hold(lock);
+                auto& e = entries[key];
+                if (e.size != size || e.modified != modified)
+                    e = { size, modified, {}, {} };
+                const auto& known = full ? e.full : e.quick;
+                if (known.isNotEmpty())
+                    return known;
+            }
+            const auto made = make();
+            const std::lock_guard<std::mutex> hold(lock);
+            auto& e = entries[key];
+            if (e.size == size && e.modified == modified)
+                (full ? e.full : e.quick) = made;
+            return made;
+        }
+
+        std::mutex lock;
+        std::map<juce::String, Entry> entries;
+    };
+
+    PrintCache& printCache()
+    {
+        static PrintCache cache;
+        return cache;
+    }
+
+    juce::String cachedQuick(const ProfileLibrary::Entry& e)
+    {
+        return printCache().get(e.file, e.size, e.modified, false, [&] { return quickKey(e.file, e.size); });
+    }
+
+    juce::String cachedFull(const ProfileLibrary::Entry& e)
+    {
+        return printCache().get(e.file, e.size, e.modified, true, [&] { return ProfileLibrary::fingerprint(e.file); });
+    }
+
+    bool sameContent(const ProfileLibrary::Entry& a, const ProfileLibrary::Entry& b)
+    {
+        if (a.size != b.size)
+            return false;
+        const auto qa = cachedQuick(a);
+        if (qa.isEmpty() || qa != cachedQuick(b))
+            return false;
+        const auto fa = cachedFull(a);
+        return fa.isNotEmpty() && fa == cachedFull(b);
+    }
+}
+
+int ProfileLibrary::Listing::indexOf(const juce::File& file) const
+{
+    const int index = files.indexOf(file);
+    if (index >= 0)
+        return index;
+    const auto twin = twinOf.find(file.getFullPathName());
+    return twin != twinOf.end() ? twin->second : -1;
+}
+
+std::vector<ProfileLibrary::Entry> ProfileLibrary::allEntries() const
+{
+    std::vector<Entry> entries;
+    listFolder(root, {}, std::numeric_limits<int>::max(), std::numeric_limits<int>::max(), true, entries);
+    for (const auto& folder : effectiveLinkedFolders())
+        listFolder(folder, root.isAChildOf(folder) ? root : juce::File(), kLinkedMaxDepth, kLinkedMaxProfiles, false, entries);
+    return entries;
+}
+
+ProfileLibrary::Listing ProfileLibrary::listing() const
+{
+    const auto entries = allEntries();
+
+    // The same profile twice (a copy under another name, or in the library and a
+    // linked folder) is listed once: the first, so the library's copy wins. Files
+    // are bucketed by size, then by a cheap key, then by fingerprint, so each file
+    // is hashed at most once and only files that might be copies are read at all.
+    std::vector<int> keptAs(entries.size(), -1);   // for a dropped copy, the entry kept instead
+    const auto keepFirstOfEach = [&](const std::vector<size_t>& group, auto keyOf, auto next)
+    {
+        if (group.size() < 2)
+            return;
+        std::map<juce::String, std::vector<size_t>> byKey;
+        for (const auto i : group)
+            if (const auto key = keyOf(entries[i]); key.isNotEmpty())
+                byKey[key].push_back(i);
+        for (const auto& [key, same] : byKey)
+            next(same);
+    };
+
+    std::map<juce::int64, std::vector<size_t>> bySize;
+    for (size_t i = 0; i < entries.size(); ++i)
+        bySize[entries[i].size].push_back(i);
+    for (const auto& [size, group] : bySize)
+        keepFirstOfEach(group, cachedQuick, [&](const std::vector<size_t>& sameQuick)
+        {
+            keepFirstOfEach(sameQuick, cachedFull, [&](const std::vector<size_t>& copies)
+            {
+                for (size_t k = 1; k < copies.size(); ++k)
+                    keptAs[copies[k]] = (int) copies[0];
+            });
+        });
+
+    Listing result;
+    std::vector<int> listedAt(entries.size(), -1);
+    for (size_t i = 0; i < entries.size(); ++i)
+        if (keptAs[i] < 0)
+        {
+            listedAt[i] = result.files.size();
+            result.files.add(entries[i].file);
+        }
+    for (size_t i = 0; i < entries.size(); ++i)
+        if (keptAs[i] >= 0)
+            result.twinOf[entries[i].file.getFullPathName()] = listedAt[(size_t) keptAs[i]];
+    return result;
 }
 
 juce::Array<juce::File> ProfileLibrary::list() const
 {
-    juce::Array<juce::File> files;
-    if (root.isDirectory())
-    {
-        files = root.findChildFiles(juce::File::findFiles | juce::File::ignoreHiddenFiles, true,
-                                    "*.nam", juce::File::FollowSymlinks::noCycles);
-        sortByRelativePath(files, root);
-    }
-
-    for (const auto& folder : effectiveLinkedFolders())
-        listFolder(folder, root.isAChildOf(folder) ? root : juce::File(), kLinkedMaxDepth, kLinkedMaxProfiles, files);
-    return files;
+    return listing().files;
 }
 
 void ProfileLibrary::listFolder(const juce::File& folder, const juce::File& skipSubtree, int maxDepth, int maxCount,
-                                juce::Array<juce::File>& out)
+                                bool followLinks, std::vector<Entry>& out)
 {
-    if (! folder.isDirectory())
+    if (folder == juce::File() || ! folder.isDirectory())
         return;
 
-    juce::Array<juce::File> found;
+    std::vector<Entry> found;
+    std::set<juce::String> seenDirs;   // a linked folder that loops back is read once
     std::vector<std::pair<juce::File, int>> pending { { folder, 0 } };
-    while (! pending.empty() && found.size() < maxCount)
+    while (! pending.empty() && (int) found.size() < maxCount)
     {
         const auto [dir, depth] = pending.back();
         pending.pop_back();
+        if (! seenDirs.insert(dir.getLinkedTarget().getFullPathName()).second)
+            continue;
         for (const auto& entry : juce::RangedDirectoryIterator(dir, false, "*",
                                                                juce::File::findFilesAndDirectories | juce::File::ignoreHiddenFiles))
         {
@@ -62,20 +201,26 @@ void ProfileLibrary::listFolder(const juce::File& folder, const juce::File& skip
                 continue;
             if (entry.isDirectory())
             {
-                if (depth < maxDepth && file != skipSubtree && ! file.isSymbolicLink())
+                if (depth < maxDepth && file != skipSubtree && (followLinks || ! file.isSymbolicLink()))
                     pending.push_back({ file, depth + 1 });
             }
             else if (file.hasFileExtension("nam"))
             {
-                found.add(file);
-                if (found.size() >= maxCount)
+                found.push_back({ file, entry.getFileSize(), entry.getModificationTime() });
+                if ((int) found.size() >= maxCount)
                     break;
             }
         }
     }
 
-    sortByRelativePath(found, folder);
-    out.addArray(found);
+    // Natural order of paths relative to the folder, each worked out once.
+    std::vector<std::pair<juce::String, size_t>> keyed;
+    keyed.reserve(found.size());
+    for (size_t i = 0; i < found.size(); ++i)
+        keyed.emplace_back(found[i].file.getRelativePathFrom(folder), i);
+    std::sort(keyed.begin(), keyed.end(), [](const auto& a, const auto& b) { return a.first.compareNatural(b.first) < 0; });
+    for (const auto& k : keyed)
+        out.push_back(found[k.second]);
 }
 
 juce::Array<juce::File> ProfileLibrary::effectiveLinkedFolders() const
@@ -111,12 +256,13 @@ bool ProfileLibrary::contains(const juce::File& file) const
 
 juce::File ProfileLibrary::step(const juce::File& current, int delta, Position* where) const
 {
-    const auto files = list();
+    const auto list = listing();
+    const auto& files = list.files;
     const int count = files.size();
     int next = -1;
     if (count > 0)
     {
-        const int index = files.indexOf(current);
+        const int index = list.indexOf(current);   // a hidden copy steps from the one listed
         if (index < 0)
             next = delta >= 0 ? 0 : count - 1;
         else
@@ -129,14 +275,15 @@ juce::File ProfileLibrary::step(const juce::File& current, int delta, Position* 
 
 juce::File ProfileLibrary::pickRandom(const juce::File& current, juce::Random& random, Position* where) const
 {
-    const auto files = list();
+    const auto list = listing();
+    const auto& files = list.files;
     const int count = files.size();
     int next = -1;
     if (count == 1)
         next = 0;
     else if (count > 1)
     {
-        const int index = files.indexOf(current);
+        const int index = list.indexOf(current);
         if (index < 0)
             next = random.nextInt(count);
         else
@@ -154,12 +301,25 @@ juce::File ProfileLibrary::pickRandom(const juce::File& current, juce::Random& r
 
 ProfileLibrary::Position ProfileLibrary::positionOf(const juce::File& file) const
 {
-    const auto files = list();
-    return { files.indexOf(file), files.size() };
+    const auto list = listing();
+    return { list.indexOf(file), list.files.size() };
 }
 
-juce::File ProfileLibrary::import(const juce::File& source, juce::String& errorOut) const
+juce::File ProfileLibrary::findCopyInLibrary(const juce::File& source) const
 {
+    const Entry incoming { source, source.getSize(), source.getLastModificationTime() };
+    std::vector<Entry> own;
+    listFolder(root, {}, std::numeric_limits<int>::max(), std::numeric_limits<int>::max(), true, own);
+    for (const auto& e : own)
+        if (sameContent(e, incoming))
+            return e.file;
+    return {};
+}
+
+juce::File ProfileLibrary::import(const juce::File& source, juce::String& errorOut, bool* alreadyThere) const
+{
+    if (alreadyThere != nullptr)
+        *alreadyThere = false;
     if (! source.existsAsFile())
     {
         errorOut = "Can't find " + source.getFileName();
@@ -167,6 +327,14 @@ juce::File ProfileLibrary::import(const juce::File& source, juce::String& errorO
     }
     if (contains(source))
         return source;
+
+    // The same profile under any name: use the library's copy, never a second one.
+    if (const auto copy = findCopyInLibrary(source); copy.existsAsFile())
+    {
+        if (alreadyThere != nullptr)
+            *alreadyThere = copy.getFileName() != source.getFileName();
+        return copy;
+    }
 
     if (! root.isDirectory())
     {
@@ -214,10 +382,14 @@ ProfileLibrary::ImportResult ProfileLibrary::importAll(const juce::Array<juce::F
             continue;
         }
         juce::String error;
-        const auto copy = import(source, error);
+        bool alreadyThere = false;
+        const auto copy = import(source, error, &alreadyThere);
         if (copy.existsAsFile())
         {
             result.loadable.add(copy);
+            if (alreadyThere)
+                result.alreadyThere.add(source.getFileName() + " is already in your library as "
+                                        + displayPath(copy).upToLastOccurrenceOf(".", false, false));
             continue;
         }
         if (! source.existsAsFile())
@@ -343,16 +515,20 @@ juce::File ProfileLibrary::findByFingerprint(const juce::String& print, const ju
     if (print.isEmpty() || size <= 0)
         return {};
 
-    auto candidates = list();
-    candidates.removeIf([size](const juce::File& f) { return f.getSize() != size; });
+    // Every file, copies the browser hides included, so the session's own name
+    // can still win among identical files.
+    auto candidates = allEntries();
+    candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                                    [size](const Entry& e) { return e.size != size; }),
+                     candidates.end());
 
     // The same name first: almost always the one, and it saves hashing the rest.
     std::stable_partition(candidates.begin(), candidates.end(),
-                          [&](const juce::File& f) { return f.getFileName() == preferredName; });
+                          [&](const Entry& e) { return e.file.getFileName() == preferredName; });
 
     for (const auto& candidate : candidates)
-        if (fingerprint(candidate) == print)
-            return candidate;
+        if (cachedFull(candidate) == print)
+            return candidate.file;
 
     // A linked profile a session used, kept after its file went away.
     if (const auto cached = cachedCopy(print); cached.existsAsFile() && fingerprint(cached) == print)

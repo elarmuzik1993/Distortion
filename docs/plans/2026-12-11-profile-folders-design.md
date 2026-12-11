@@ -170,3 +170,9 @@ them.
   its parent's (`TONE3000 Library`).
 - A processor test plays a profile from a linked folder, deletes the file, and
   restores the session from the cached copy.
+- Copies are refused twice over. Importing a profile the library already holds,
+  under any name, loads the library's file and says so instead of adding a
+  second copy. Browsing lists each profile once (size, then a 16 KB middle and
+  end key, then the full fingerprint, all cached by path and date), keeping the
+  first, so the library's copy beats a linked folder's; the arrows and
+  Randomize never land on the same sound twice.

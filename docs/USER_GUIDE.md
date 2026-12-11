@@ -71,7 +71,8 @@ are free to download online.
 - **Load profiles**: click **PROFILE** and choose **Load profile...** (you can pick several),
   or simply **drag `.nam` files or whole folders onto the plugin window**. They are copied
   into Sledge's own Profiles folder, so your projects keep working if you move or delete the
-  originals.
+  originals. A profile already in the library, even under another name, is not copied again:
+  Sledge tells you which file it already has and loads that.
 - **Factory profiles**: Sledge comes with a set of profiles, which it puts in the
   **Factory** folder of your library the first time it runs. Delete any you don't want;
   they won't come back. Their creators and licences are listed in THIRD-PARTY-NOTICES.md.
@@ -83,7 +84,9 @@ are free to download online.
   menu, with **Remove from Sledge**. Sledge offers the search once (on a new install, the second
   time you open it, after the first-run notice).
 - **Browse**: the small arrows on the ends of the PROFILE button step through your library.
-  A card shows the name of each profile as it loads.
+  A card shows the name of each profile as it loads. The same profile in two places (renamed,
+  or in the library and in a linked folder) is listed once, so the arrows and Randomize never
+  play it twice.
 - **Switch engines**: the **CLIP / NAM** switch flips between the clip types and the loaded
   profile without reloading. With nothing loaded, NAM brings back your last profile.
 - **Remove**: PROFILE → **Clear profile**. **Show library folder** opens the folder in your
