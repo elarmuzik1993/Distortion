@@ -184,6 +184,11 @@ PluginProcessor::PluginProcessor()
    #if ! (defined (DISTORTION_UNIT_TEST) && DISTORTION_UNIT_TEST)
     profileLibraryRoot = ProfileLibrary::defaultRoot();
 
+    // Copy the profiles that ship in the bundle into the library (once each, so a
+    // deleted one stays deleted). Real wrappers only: the console tools have no bundle.
+    if (wrapperType != wrapperType_Undefined)
+        ProfileLibrary (profileLibraryRoot).seedFactory (ProfileLibrary::bundledFactoryRoot());
+
     if (auto xml = juce::parseXML (diag::settingsFile()))
     {
         bugReportsEnabled.store (xml->getBoolAttribute ("bugReports", true));

@@ -72,6 +72,9 @@ are free to download online.
   or simply **drag `.nam` files or whole folders onto the plugin window**. They are copied
   into Sledge's own Profiles folder, so your projects keep working if you move or delete the
   originals.
+- **Factory profiles**: Sledge comes with a set of profiles, which it puts in the
+  **Factory** folder of your library the first time it runs. Delete any you don't want;
+  they won't come back. Their creators and licences are listed in THIRD-PARTY-NOTICES.md.
 - **Browse**: the small arrows on the ends of the PROFILE button step through your library.
   A card shows the name of each profile as it loads.
 - **Switch engines**: the **CLIP / NAM** switch flips between the clip types and the loaded

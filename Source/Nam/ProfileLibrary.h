@@ -81,6 +81,23 @@ public:
     // and a 64-bit FNV-1a hash of its bytes, "<size>-<hash>". Empty if unreadable.
     static juce::String fingerprint(const juce::File& file);
 
+    // The factory profiles shipped inside the plugin bundle: Contents/Resources/Profiles,
+    // found from the plugin binary (Contents/<arch or MacOS>/<binary>). Doesn't exist
+    // outside a bundle (tests, console tools).
+    static juce::File bundledFactoryRoot();
+
+    // Name of the library folder the factory profiles are copied into.
+    static constexpr const char* factoryFolderName = "Factory";
+
+    // Copies every .nam under `source` into <root>/Factory, keeping subfolders, and
+    // records each one in <root>/.factory-seeded. A file recorded there is never
+    // copied again, so a profile the user deletes stays deleted, and a later version
+    // that ships more profiles adds only the new ones. A file already at the target
+    // is left alone. Each copy goes through a ".part" file and a rename, so an
+    // interrupted copy never leaves a half profile in the library. Serialised across
+    // processes. Returns how many profiles were copied.
+    int seedFactory(const juce::File& source) const;
+
     // A library file with this fingerprint, preferring one named `preferredName`.
     // Lets a session whose profile was moved find the library's copy. Only files
     // of the right size are hashed. An invalid File when there is none.

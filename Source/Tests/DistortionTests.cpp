@@ -9941,6 +9941,53 @@ void ProfileLibraryTests::runTest()
         expect(error.isNotEmpty(), "With a reason");
     }
 
+    beginTest("Factory profiles seed into the library once each, never over a user's file");
+    {
+        ScratchFolder bundle("sledge-bundle");
+        ScratchFolder scratch("sledge-library");
+        ProfileLibrary library(scratch.dir.getChildFile("Profiles"));   // created by the seed
+        const auto factory = library.getRoot().getChildFile(ProfileLibrary::factoryFolderName);
+
+        bundle.write("vicious/cali.nam", "cali");
+        bundle.write("vicious/satan.nam", "satan");
+        bundle.write("README.txt", "not a profile");
+
+        expectEquals(library.seedFactory(bundle.dir), 2, "Both profiles copied");
+        expectEquals(factory.getChildFile("vicious/cali.nam").loadFileAsString(), juce::String("cali"));
+        expect(! factory.getChildFile("README.txt").exists(), "Only profiles are copied");
+        expectEquals(relativeNames(library.list(), library.getRoot()).joinIntoString("|"),
+                     juce::String("Factory/vicious/cali.nam|Factory/vicious/satan.nam"),
+                     "They show in the library; no .part files left behind");
+
+        expectEquals(library.seedFactory(bundle.dir), 0, "A second launch copies nothing");
+
+        factory.getChildFile("vicious/satan.nam").deleteFile();
+        expectEquals(library.seedFactory(bundle.dir), 0, "A deleted profile stays deleted");
+
+        bundle.write("vicious/5150.nam", "5150");
+        expectEquals(library.seedFactory(bundle.dir), 1, "A newer version adds only its new profile");
+
+        // A file the user already has at that path is left as it is.
+        ScratchFolder other("sledge-library-user");
+        ProfileLibrary userLibrary(other.dir);
+        other.write("Factory/vicious/cali.nam", "the user's own");
+        expectEquals(userLibrary.seedFactory(bundle.dir), 2);
+        expectEquals(other.dir.getChildFile("Factory/vicious/cali.nam").loadFileAsString(), juce::String("the user's own"));
+
+        expectEquals(library.seedFactory(bundle.dir.getChildFile("missing")), 0, "No bundle folder: nothing");
+    }
+
+    beginTest("Every factory profile the bundles ship is a usable profile");
+    {
+        const auto shipped = ProfileLibrary(juce::File(DISTORTION_FACTORY_PROFILES_DIR)).list();
+        expect(! shipped.isEmpty(), "Resources/Profiles holds the factory set");
+        for (const auto& file : shipped)
+        {
+            juce::String error;
+            expect(NamProfile::check(file, error), error);
+        }
+    }
+
     beginTest("Checking a profile vets it without loading it for playback");
     {
         ScratchFolder scratch("sledge-check");
