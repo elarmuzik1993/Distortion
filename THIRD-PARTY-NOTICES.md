@@ -28,6 +28,7 @@ modules, and `JUCE_USE_FLAC` / `JUCE_USE_OGGVORBIS` are left at their default
 | Eigen | MPL 2.0; two files Apache 2.0 / BSD-3-Clause | compiled in through NAM Core | all |
 | JSON for Modern C++ 3.12.0 | MIT | compiled in through NAM Core | all |
 | MS VC++ Redistributable | Microsoft distributable-code terms | shipped beside the plugin | Windows |
+| Factory NAM profiles (viciousaudio) | CC BY | data files in `Contents/Resources/Profiles` | all |
 
 ---
 
@@ -848,6 +849,45 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER
 DEALINGS IN THE FONT SOFTWARE.
 ```
+
+---
+
+## Factory NAM profiles — viciousaudio
+
+The 28 `.nam` profiles in `Resources/Profiles/viciousaudio/` (shipped in each
+bundle's `Contents/Resources/Profiles/` and copied into the user's profile
+library under `Factory/viciousaudio/`) were captured by **viciousaudio**
+([TONE3000 profile](https://www.tone3000.com/viciousaudio)) and are published on
+TONE3000 under the **Creative Commons Attribution (CC BY)** licence (TONE3000
+names no version; the current one is
+<https://creativecommons.org/licenses/by/4.0/>), which permits redistribution,
+including commercial use, with attribution to the creator. The files are
+redistributed unmodified; their metadata, including the creator's name, is
+intact.
+
+| Tone | Files | Source |
+|---|---|---|
+| Cali High Gain | 1 | <https://www.tone3000.com/tones/cali-high-gain-5440> |
+| Cali Mid Gain | 1 | <https://www.tone3000.com/tones/cali-mid-gain-5445> |
+| Satan High Gain | 1 | <https://www.tone3000.com/tones/satan-high-gain-5459> |
+| 5150 Green Channel | 1 | <https://www.tone3000.com/tones/5150-green-channel-5446> |
+| MKIII IR included | 1 | <https://www.tone3000.com/tones/mkiii-ir-included-5453> |
+| Crate Blue Voodoo 150 | 6 | <https://www.tone3000.com/tones/crate-blue-voodoo-150-6031> |
+| Von Werlhof XXX 808 | 10 | <https://www.tone3000.com/tones/von-werlhof-xxx-808-5759> |
+| Bardic Audio Devices HM Demon Mix 75 | 1 | <https://www.tone3000.com/tones/bardic-audio-devices-hm-demon-mix-75-5717> |
+| Bardic Audio Devices HM Demon Mix 50 | 1 | <https://www.tone3000.com/tones/bardic-audio-devices-hm-demon-mix-50-5716> |
+| Bardic Audio Devices HM Demon Mix 0 | 1 | <https://www.tone3000.com/tones/bardic-audio-devices-hm-demon-mix-0-5715> |
+| Precision Drive | 1 | <https://www.tone3000.com/tones/precision-drive-5511> |
+| MicroXSVT1176 | 1 | <https://www.tone3000.com/tones/microxsvt1176-5703> |
+| AlphaOmegaSVT1176 | 1 | <https://www.tone3000.com/tones/alphaomegasvt1176-5702> |
+| SVT Low Tune Low Gain | 1 | <https://www.tone3000.com/tones/svt-low-tune-low-gain-5508> |
+
+Gear and product names in the tone titles are trademarks of their owners and
+are used only to describe what was captured; no endorsement is implied.
+
+**Adding a profile:** only captures whose licence allows redistribution may
+ship (CC BY, CC BY-SA, CC0 or GPL-compatible terms). TONE3000's default T3K
+licence forbids redistribution without the author's permission.
 
 ---
 

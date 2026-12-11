@@ -9977,6 +9977,17 @@ void ProfileLibraryTests::runTest()
         expectEquals(library.seedFactory(bundle.dir.getChildFile("missing")), 0, "No bundle folder: nothing");
     }
 
+    beginTest("Every factory profile the bundles ship is a usable profile");
+    {
+        const auto shipped = ProfileLibrary(juce::File(DISTORTION_FACTORY_PROFILES_DIR)).list();
+        expect(! shipped.isEmpty(), "Resources/Profiles holds the factory set");
+        for (const auto& file : shipped)
+        {
+            juce::String error;
+            expect(NamProfile::check(file, error), error);
+        }
+    }
+
     beginTest("Checking a profile vets it without loading it for playback");
     {
         ScratchFolder scratch("sledge-check");

@@ -300,7 +300,8 @@ jobs:
             'LICENSE.txt',
             'THIRD-PARTY-NOTICES.md',
             'Sledge Distortion.vst3/Contents/Resources/LICENSE',
-            'Sledge Distortion.vst3/Contents/Resources/THIRD-PARTY-NOTICES.md')) {
+            'Sledge Distortion.vst3/Contents/Resources/THIRD-PARTY-NOTICES.md',
+            'Sledge Distortion.vst3/Contents/Resources/Profiles/viciousaudio/Cali High Gain.nam')) {
           if ($listing -notmatch [regex]::Escape($f)) {
             throw "missing from Windows ZIP: $f"
           }
@@ -435,7 +436,8 @@ jobs:
                  "$root/uninstall.sh" \
                  "$root/README.txt" \
                  "$root/Sledge Distortion.vst3/Contents/Resources/LICENSE" \
-                 "$root/Sledge Distortion.vst3/Contents/Resources/THIRD-PARTY-NOTICES.md"; do
+                 "$root/Sledge Distortion.vst3/Contents/Resources/THIRD-PARTY-NOTICES.md" \
+                 "$root/Sledge Distortion.vst3/Contents/Resources/Profiles/viciousaudio/Cali High Gain.nam"; do
           grep -qF -- "$f" tarlist.txt || { echo "::error::missing from Linux tarball: $f"; exit 1; }
         done
 
@@ -682,7 +684,9 @@ jobs:
         for f in "$root/LICENSE.txt" \
                  "$root/THIRD-PARTY-NOTICES.md" \
                  "$root/Sledge Distortion.vst3/Contents/Resources/THIRD-PARTY-NOTICES.md" \
-                 "$root/Sledge Distortion.component/Contents/Resources/THIRD-PARTY-NOTICES.md"; do
+                 "$root/Sledge Distortion.component/Contents/Resources/THIRD-PARTY-NOTICES.md" \
+                 "$root/Sledge Distortion.vst3/Contents/Resources/Profiles/viciousaudio/Cali High Gain.nam" \
+                 "$root/Sledge Distortion.component/Contents/Resources/Profiles/viciousaudio/Cali High Gain.nam"; do
           grep -qF -- "$f" ziplist.txt || { echo "::error::missing from macOS ZIP: $f"; exit 1; }
         done
 
