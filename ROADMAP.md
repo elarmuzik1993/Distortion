@@ -259,6 +259,9 @@ as a format to learn.
 - [ ] Plain names users understand ("Blown Speaker", "Fuzz Pedal"), not gear model numbers.
 - [ ] A **Speaker** EQ shape in `Source/EqShapes.h`, for the rare fizzy profile a user imports
       themselves (instead of an IR loader).
+- [x] Profiles users already have: linked folders read in place, "Find profiles on this
+      computer", each profile listed once however many copies exist, and a TONE3000 link for
+      newcomers (`docs/plans/2026-12-11-profile-folders-design.md`).
 
 **Out of prototype** (the two user-facing bugs, host bypass and the failed-file session, are
 fixed earlier if the NAM code is touched before this release; they do not wait for it)
