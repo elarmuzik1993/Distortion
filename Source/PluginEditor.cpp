@@ -1691,6 +1691,7 @@ void PluginEditor::showProfileMenu()
                                         | juce::FileBrowserComponent::canSelectMultipleItems,
             [this](const juce::FileChooser& chooser) { importAndLoadProfiles(chooser.getResults()); });
     });
+    menu.addItem("Get more profiles at TONE3000 (free)...", [] { ProfileLibrary::openMoreProfilesPage(); });
 
     // The library, then each linked folder, in the order the arrows step through them.
     const auto files = library.list();
@@ -1710,7 +1711,10 @@ void PluginEditor::showProfileMenu()
                        [this, file]() { loadLibraryProfile(file, 0); });
     }
     if (libraryMenu.getNumItems() == 0)
+    {
         libraryMenu.addItem("Empty: profiles you load are added here", false, false, nullptr);
+        libraryMenu.addItem("Get profiles at TONE3000 (free)...", [] { ProfileLibrary::openMoreProfilesPage(); });
+    }
     menu.addSubMenu("Library", libraryMenu);
     for (int i = 0; i < linkedFolders.size(); ++i)
     {

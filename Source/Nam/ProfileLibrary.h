@@ -94,6 +94,11 @@ public:
     // <app data>/Monolit Beatz/Sledge Distortion/Profiles
     static juce::File defaultRoot();
 
+    // Where to send someone who has no profiles yet: TONE3000, the free site most
+    // NAM captures are shared on. The PROFILE menu and the search window link it.
+    static constexpr const char* moreProfilesUrl = "https://www.tone3000.com";
+    static void openMoreProfilesPage() { juce::URL(moreProfilesUrl).launchInDefaultBrowser(); }
+
     const juce::File& getRoot() const noexcept { return root; }
 
     // Every .nam file under the root, subfolders included, in natural order of

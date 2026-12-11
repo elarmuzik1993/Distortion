@@ -68,6 +68,11 @@ EQ.
 NAM (Neural Amp Modeler) profiles are `.nam` files that capture a real amp or pedal. Many
 are free to download online.
 
+- **Where profiles come from**: a NAM profile is a capture of a real amp or pedal, made with
+  Neural Amp Modeler. Thousands are shared for free on **TONE3000** (tone3000.com): PROFILE →
+  **Get more profiles at TONE3000 (free)...** opens it in your browser. Download a tone there,
+  unzip it if needed, and drop its `.nam` files on Sledge. Check each tone's licence on its
+  page before sharing the files yourself.
 - **Load profiles**: click **PROFILE** and choose **Load profile...** (you can pick several),
   or simply **drag `.nam` files or whole folders onto the plugin window**. They are copied
   into Sledge's own Profiles folder, so your projects keep working if you move or delete the

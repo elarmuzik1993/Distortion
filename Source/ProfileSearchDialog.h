@@ -164,7 +164,9 @@ private:
                                          : "Found " + juce::String(found.size())
                                                + (found.size() == 1 ? " folder" : " folders") + " with profiles",
                          juce::dontSendNotification);
-        status.setText(found.isEmpty() ? "Load profiles from the PROFILE menu, or drop .nam files on Sledge."
+        status.setText(found.isEmpty() ? "NAM profiles are captures of real amps and pedals. TONE3000 shares "
+                                         "thousands of them for free: download a tone there, then drop its "
+                                         ".nam files on Sledge or load them from the PROFILE menu."
                                        : "Ticked folders are added to the PROFILE browser. Their profiles stay "
                                          "where they are; new ones you put there show up too.",
                        juce::dontSendNotification);
@@ -179,9 +181,19 @@ private:
 
         secondaryButton.setButtonText(found.isEmpty() ? "Close" : "Cancel");
         secondaryButton.onClick = [this] { close(); };
-        primaryButton.setVisible(! found.isEmpty());
-        primaryButton.onClick = [this] { addTicked(); };
-        updateAddButton();
+        primaryButton.setVisible(true);
+        if (found.isEmpty())
+        {
+            // Nothing on this computer: point to where profiles come from.
+            primaryButton.setButtonText("Open TONE3000");
+            primaryButton.setEnabled(true);
+            primaryButton.onClick = [] { ProfileLibrary::openMoreProfilesPage(); };
+        }
+        else
+        {
+            primaryButton.onClick = [this] { addTicked(); };
+            updateAddButton();
+        }
         resized();
     }
 

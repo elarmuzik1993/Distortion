@@ -308,6 +308,15 @@ int main(int argc, char* argv[])
             juce::MessageManager::getInstance()->runDispatchLoopUntil(800);   // the search finishes
             ok &= render(results, "profile-search-results.png");
         }
+        {
+            auto nothing = options;
+            nothing.roots = { scratchRoot.getChildFile("empty") };
+            nothing.knownFirst = {};
+            nothing.roots[0].createDirectory();
+            ProfileSearchContent empty(nothing, false, nullptr);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(800);
+            ok &= render(empty, "profile-search-empty.png");
+        }
         scratchRoot.deleteRecursively();
         std::cout << (ok ? "OK -> " : "FAILED -> ") << dir.getFullPathName() << "\n";
         return ok ? 0 : 1;
