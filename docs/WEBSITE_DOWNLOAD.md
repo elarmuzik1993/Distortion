@@ -51,3 +51,20 @@ The build has no Apple Developer ID, so the first open is blocked once:
 > Full steps: [INSTALL.md](https://github.com/elarmuzik1993/Distortion/blob/main/INSTALL.md#macos).
 
 Link the GPL source (the repository) and `SHA256SUMS` from the same release next to it.
+
+## Install from Terminal, no warning
+
+A file `curl` downloads is never marked as downloaded from the internet, so macOS
+does not check it and shows no warning. Offer this as a second option for people
+comfortable with Terminal; it always fetches the latest release:
+
+```bash
+url=$(curl -fsSL https://api.github.com/repos/elarmuzik1993/Distortion/releases/latest | grep -o 'https://[^"]*-macOS\.pkg' | head -n1) && curl -fL -o /tmp/SledgeDistortion.pkg "$url" && sudo installer -pkg /tmp/SledgeDistortion.pkg -target /
+```
+
+It asks for the user's login password (`sudo`), because the plug-ins go into system
+folders. The installer's own script still clears quarantine and refreshes the AU list.
+
+Only a Developer ID signature plus notarization removes the warning for the normal
+download button (CI does both once the `APPLE_*` secrets are set). Changing the
+format (`.dmg`, `.zip`) or self-signing does not help.

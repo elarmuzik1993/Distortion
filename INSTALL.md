@@ -76,6 +76,13 @@ asks for one extra click the first time you open the installer.
 > If Logic Pro doesn't list the AU, open **Settings → Plug-in Manager**, select
 > Sledge Distortion and click **Reset & Rescan Selection**.
 
+**Comfortable with Terminal?** This downloads and installs the latest release with
+no security prompt (files fetched with `curl` aren't quarantined). It asks for your
+login password:
+```bash
+url=$(curl -fsSL https://api.github.com/repos/elarmuzik1993/Distortion/releases/latest | grep -o 'https://[^"]*-macOS\.pkg' | head -n1) && curl -fL -o /tmp/SledgeDistortion.pkg "$url" && sudo installer -pkg /tmp/SledgeDistortion.pkg -target /
+```
+
 **Prefer not to use the installer?** `SledgeDistortion-<version>-macOS.zip`
 contains the VST3 and AU bundles to copy into the folders listed above by hand.
 Then clear the quarantine flag in **Terminal** (it needs `sudo` because those

@@ -549,8 +549,8 @@ jobs:
     # licence copy and the moduleinfo.json fix change it after linking, so
     # `codesign --verify` fails and Apple Silicon hosts may refuse to load it.
     # An ad-hoc signature ("-") seals each finished bundle. It is not a
-    # Developer ID: Gatekeeper still warns on download, and users still clear
-    # quarantine as INSTALL.md says. It runs before pluginval and auval so they
+    # Developer ID: Gatekeeper still warns on download, and users still click
+    # Open Anyway as INSTALL.md says. It runs before pluginval and auval so they
     # validate the bundles that ship, and is the exact complement of the
     # Developer ID step's condition below, so a bundle is never signed twice.
     - name: Codesign plugins (ad-hoc, no Developer ID)
