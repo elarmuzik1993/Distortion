@@ -3330,9 +3330,10 @@ private:
     void linkProfileFolders(const juce::Array<juce::File>& folders);
     void unlinkProfileFolder(const juce::File& folder);
     // "Find profiles on this computer": the search window, optionally opening on
-    // the first-run offer.
+    // its intro. Opened only from a click, never on its own (see showProfileMenu).
     void showProfileSearch(bool withIntro);
-    void offerProfileSearchOnce();
+    // The PROFILE menu offers the search at its top until it has run or a folder is linked.
+    bool shouldOfferProfileSearch() const;
     bool profileDragOver = false;   // a profile drag is over the window: paint the drop hint
     void loadLibraryProfile(const juce::File& file, int direction, ProfileLibrary::Position position = {});
     // direction: +1/-1 from the arrows, 0 from the menu. An invalid file shows the

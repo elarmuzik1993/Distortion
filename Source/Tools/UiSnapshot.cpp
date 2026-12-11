@@ -215,7 +215,7 @@ int main(int argc, char* argv[])
                 "  --xy-touch       XY Morph pad held (puck, crosshair, readout)\n"
                 "  --drop-hint      a .nam file dragged over the window\n"
                 "  --eq             Graphic EQ overlay with a drawn curve (low cut, notch, air)\n"
-                "  --profile-search the Find profiles window: its first-run offer and a search's results\n";
+                "  --profile-search the Find profiles window: its intro, a search's results and an empty search\n";
             return 0;
         }
     }
@@ -261,7 +261,7 @@ int main(int argc, char* argv[])
     auto dir = juce::File::getCurrentWorkingDirectory().getChildFile(outDir);
     dir.createDirectory();
 
-    // The "Find profiles" window on its own: the first-run offer, then the results
+    // The "Find profiles" window on its own: its intro, then the results
     // of a real search over a scratch disk.
     if (profileSearch)
     {

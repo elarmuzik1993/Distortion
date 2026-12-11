@@ -86,8 +86,8 @@ are free to download online.
   with tick boxes; the ones you keep ticked are added to the browser. Or add one folder with
   **Add profile folder...**. Nothing is copied: the profiles stay where they are, and new ones
   you put in those folders show up on their own. Each folder gets its own entry in the PROFILE
-  menu, with **Remove from Sledge**. Sledge offers the search once (on a new install, the second
-  time you open it, after the first-run notice).
+  menu, with **Remove from Sledge**. Until you have searched or added a folder, the PROFILE
+  menu asks at its top: **Already have NAM profiles? Find them on this computer...**
 - **Browse**: the small arrows on the ends of the PROFILE button step through your library.
   A card shows the name of each profile as it loads. The same profile in two places (renamed,
   or in the library and in a linked folder) is listed once, so the arrows and Randomize never

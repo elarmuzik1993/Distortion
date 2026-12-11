@@ -66,8 +66,8 @@ library is searched by content today. So:
 
 ### 3. Find profiles on this computer
 
-- PROFILE menu: **Find profiles on this computer...**. Also offered once, the
-  first time the editor opens with no linked folders (`profileScanOffered`).
+- PROFILE menu: **Find profiles on this computer...**, offered at the menu's
+  top until used or a folder is linked (see As built).
 - A background `juce::Thread` walks every drive root (Windows: each fixed drive;
   macOS: `/Users/<me>` and `/Volumes/*`; Linux: `$HOME`, `/mnt`, `/media`),
   skipping system and app folders (`Windows`, `Program Files*`, `ProgramData`,
@@ -161,9 +161,12 @@ them.
 
 ## As built
 
-- The first-run offer is the search window's own intro screen (Search / Not
-  now), shown once (`profileSearchOffered`) on an editor open after the
-  first-run consent notice, never together with it, and only in real wrappers.
+- The offer is the top of the PROFILE menu ("Already have NAM profiles? Find
+  them on this computer..."), shown until the search has run
+  (`profileSearchOffered`) or a folder is linked. A first version opened the
+  window by itself on an editor open after the first-run notice; Linux
+  pluginval's editor test died on it with an X11 `BadAtom`, and a window that
+  pops up when the plugin opens is unwelcome in a host anyway.
 - Each result row shows the folder's label and count, its full path dimmed
   underneath; clicking anywhere on the row toggles it.
 - Folder labels: a generic name (`Library`, `Profiles`, `Captures`...) takes

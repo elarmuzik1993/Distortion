@@ -4,7 +4,7 @@
 #include "Nam/ProfileLibrary.h"
 
 // "Find profiles on this computer" (docs/plans/2026-12-11-profile-folders-design.md):
-// an optional intro (the first-run offer), then a search on a background thread
+// an optional intro, then a search on a background thread
 // with live counts and Cancel, then the folders found with tick boxes. "Add"
 // hands the ticked folders to `onAdd`; nothing is copied.
 //

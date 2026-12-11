@@ -764,13 +764,9 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     if (auto xml = juce::parseXML(getSettingsFile()))
         audioProcessor.setLinkedProfileFolders(ProfileLibrary::parseFolderList(xml->getStringAttribute("profileFolders")));
 
-    // Offer the profile search once, on an editor open after the first-run notice
-    // (never both at once), in real wrappers only (not the snapshot tool).
-    if (settingsFileExisted && audioProcessor.wrapperType != juce::AudioProcessor::wrapperType_Undefined)
-    {
-        juce::Component::SafePointer<PluginEditor> safe(this);
-        juce::MessageManager::callAsync([safe] { if (safe != nullptr) safe->offerProfileSearchOnce(); });
-    }
+    // The profile search is offered in the PROFILE menu, not by opening a window
+    // here: a top-level window an editor opens by itself is unwelcome in a host,
+    // and it took pluginval's Linux editor test down with an X11 BadAtom.
 }
 
 PluginEditor::~PluginEditor()
@@ -1689,6 +1685,14 @@ void PluginEditor::showProfileMenu()
         menu.addSeparator();
     }
 
+    const bool offerSearch = shouldOfferProfileSearch();
+    if (offerSearch)
+    {
+        menu.addSectionHeader("Already have NAM profiles?");
+        menu.addItem("Find them on this computer...", [this]() { showProfileSearch(false); });
+        menu.addSeparator();
+    }
+
     menu.addItem("Load profile...", [this]()
     {
         const auto startDir = profileImportFolder.isDirectory()
@@ -1749,7 +1753,8 @@ void PluginEditor::showProfileMenu()
                     linkProfileFolders({ chooser.getResult() });
             });
     });
-    menu.addItem("Find profiles on this computer...", [this]() { showProfileSearch(false); });
+    if (! offerSearch)
+        menu.addItem("Find profiles on this computer...", [this]() { showProfileSearch(false); });
     menu.addItem("Show library folder", [library]()
     {
         const auto root = library.getRoot();
@@ -1823,6 +1828,7 @@ void PluginEditor::showProfileSearch(bool withIntro)
         profileSearchDialog->toFront(true);
         return;
     }
+    writeSettingsAttribute("profileSearchOffered", "1");   // the menu stops offering it
     juce::Component::SafePointer<PluginEditor> safe(this);
     auto* content = new ProfileSearchContent(audioProcessor.getProfileLibrary().computerSearchOptions(), withIntro,
         [safe](const juce::Array<juce::File>& folders)
@@ -1845,14 +1851,12 @@ void PluginEditor::showProfileSearch(bool withIntro)
     }
 }
 
-void PluginEditor::offerProfileSearchOnce()
+bool PluginEditor::shouldOfferProfileSearch() const
 {
-    auto xml = juce::parseXML(getSettingsFile());
-    if (xml == nullptr || xml->getBoolAttribute("profileSearchOffered", false))
-        return;
-    writeSettingsAttribute("profileSearchOffered", "1");
-    if (audioProcessor.getLinkedProfileFolders().isEmpty())
-        showProfileSearch(true);
+    if (! audioProcessor.getLinkedProfileFolders().isEmpty())
+        return false;
+    const auto xml = juce::parseXML(getSettingsFile());
+    return xml == nullptr || ! xml->getBoolAttribute("profileSearchOffered", false);
 }
 
 void PluginEditor::loadLibraryProfile(const juce::File& file, int direction,

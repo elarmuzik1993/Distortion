@@ -7,7 +7,7 @@
   owner approved), auto-gain, Decimator, Tone LFO glide (not yet heard), less CPU, Randomize
   NAM / history / Mutate, EQ shapes, knobs Drive / Blend / Harmonics, outline logo (stopgap).
 - NAM profiles: linked folders read in place (PROFILE > Add profile folder / Find profiles on
-  this computer, offered once), a cache so sessions survive a moved file, copies listed once and
+  this computer, offered at the top of the menu), a cache so sessions survive a moved file, copies listed once and
   never imported twice, a TONE3000 link for newcomers
   (`docs/plans/2026-12-11-profile-folders-design.md`, AGENTS.md "Linked profile folders").
 - `ROADMAP.md`: milestones v2.6 to v3.0, experiments, decisions. Measurements: `docs/MEASUREMENTS.md`.
