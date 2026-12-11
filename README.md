@@ -67,7 +67,7 @@ Windows 10 installs. If you use the plain ZIP instead, install
 > "unrecognised app" warning — **More info → Run anyway**, or use the ZIP, which
 > avoids the prompt entirely. On macOS, open the `.pkg` once through **System
 > Settings → Privacy & Security → Open Anyway** (right-click → **Open** before
-> macOS 15), then clear the quarantine flag. [`INSTALL.md`](INSTALL.md) has the
+> macOS 15); the installer does the rest. [`INSTALL.md`](INSTALL.md) has the
 > exact steps.
 > Code-signing is wired into CI and switches on when the certificates exist.
 

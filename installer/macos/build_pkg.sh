@@ -41,6 +41,14 @@ for p in "$VST3_PATH" "$AU_PATH" "$APP_PATH"; do
         echo "error: artefact not found: $p" >&2
         exit 1
     fi
+    # Refuse to package a bundle whose signature does not cover it (ad-hoc or
+    # Developer ID). v2.5.0 shipped bundles changed after linking (licence copy,
+    # moduleinfo fix) and never resealed, which Apple Silicon hosts may refuse.
+    if ! codesign --verify --deep --strict "$p" 2>/dev/null; then
+        echo "error: $p is not validly signed; seal it first (codesign --force --deep --sign - for ad-hoc)" >&2
+        codesign --verify --deep --strict --verbose=2 "$p" >&2 || true
+        exit 1
+    fi
 done
 
 WORK="$(mktemp -d)"
@@ -80,9 +88,16 @@ stage_component() {
 </array>
 </plist>
 PLIST
+    # Every component carries the shared postinstall (quarantine clear, AU
+    # registrar restart). pkgbuild wants a folder holding a file of that name.
+    local scripts="$WORK/scripts-$subdir"
+    mkdir -p "$scripts"
+    cp "$SCRIPT_DIR/postinstall" "$scripts/postinstall"
+    chmod 755 "$scripts/postinstall"
     pkgbuild \
         --root "$root" \
         --component-plist "$plist" \
+        --scripts "$scripts" \
         --identifier "$PKG_ID_BASE.$idsuffix" \
         --version "$VERSION" \
         --install-location "$location" \
@@ -111,6 +126,7 @@ for src in LICENSE THIRD-PARTY-NOTICES.md; do
 done
 cp "$SCRIPT_DIR/../../LICENSE" "$RES/LICENSE"
 cp "$SCRIPT_DIR/../../THIRD-PARTY-NOTICES.md" "$RES/THIRD-PARTY-NOTICES.txt"
+cp "$SCRIPT_DIR/conclusion.html" "$RES/conclusion.html"
 
 OUT_PKG="$OUT_DIR/SledgeDistortion-$VERSION-macOS.pkg"
 PRODUCT_ARGS=(
