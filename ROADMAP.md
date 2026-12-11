@@ -254,8 +254,10 @@ as a format to learn.
       each picked for 808s, beats and textures, not guitar tone.
 - [ ] Redistribution rights for every file, in writing; check the terms are GPL v3-compatible
       and add each source to `THIRD-PARTY-NOTICES.md` if its licence asks for a notice.
-- [ ] Ship them in all three installers and archives into the Profiles library (a factory
-      subfolder that updates replace and the uninstaller's keep-my-files rule respects).
+- [x] Ship them in all three installers and archives into the Profiles library: every bundle
+      carries `Resources/Profiles`, seeded into `<library>/Factory` once per file, so a deleted
+      one stays deleted and an update adds only new files (a different rule from "updates
+      replace"). First set: 28 viciousaudio CC BY captures, gear names kept.
 - [ ] Plain names users understand ("Blown Speaker", "Fuzz Pedal"), not gear model numbers.
 - [ ] A **Speaker** EQ shape in `Source/EqShapes.h`, for the rare fizzy profile a user imports
       themselves (instead of an IR loader).
