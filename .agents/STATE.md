@@ -11,7 +11,7 @@
   menu's top); a cache so sessions survive a moved file; copies listed once, never imported
   twice; a TONE3000 link (`docs/plans/2026-12-11-profile-folders-design.md`).
 - `ROADMAP.md`: milestones v2.6 to v3.0, experiments, decisions. Measurements: `docs/MEASUREMENTS.md`.
-- `verify.sh` passes 2026-12-11 (Windows, 7480 assertions).
+- `verify.sh` passes 2026-12-11 (Windows, 7519 assertions).
 
 ## Next
 1. Owner, in a host: the PROFILE menu (the search offer at its top, TONE3000 link, Add profile
