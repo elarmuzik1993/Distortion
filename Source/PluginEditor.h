@@ -7,6 +7,7 @@
 #include "PluginProcessor.h"
 #include "Randomizer.h"
 #include "ProfileCardAnimation.h"
+#include "ProfileSearchDialog.h"
 #include "XYPadFeedback.h"
 
 //==============================================================================
@@ -3173,6 +3174,7 @@ private:
     juce::File profileImportFolder;   // where "Load profile..." opens: the folder last imported from
     juce::File pendingLastProfile;    // chosen here; becomes lastProfile in settings once it loads
     std::unique_ptr<juce::FileChooser> profileChooser;
+    juce::Component::SafePointer<juce::DialogWindow> profileSearchDialog;   // "Find profiles", if open
     juce::String shownProfileState;   // what the button last showed; the 60 Hz tick only repaints on change
 
     // Custom button class for randomize with right-click menu
@@ -3324,6 +3326,13 @@ private:
     // Copies the usable files into the library, loads the first of them and
     // reports any it couldn't take.
     void importAndLoadProfiles(const juce::Array<juce::File>& files);
+    // Linked profile folders (settings' profileFolders): browsed in place.
+    void linkProfileFolders(const juce::Array<juce::File>& folders);
+    void unlinkProfileFolder(const juce::File& folder);
+    // "Find profiles on this computer": the search window, optionally opening on
+    // the first-run offer.
+    void showProfileSearch(bool withIntro);
+    void offerProfileSearchOnce();
     bool profileDragOver = false;   // a profile drag is over the window: paint the drop hint
     void loadLibraryProfile(const juce::File& file, int direction, ProfileLibrary::Position position = {});
     // direction: +1/-1 from the arrows, 0 from the menu. An invalid file shows the

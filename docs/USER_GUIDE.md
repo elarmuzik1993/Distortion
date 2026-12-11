@@ -75,6 +75,13 @@ are free to download online.
 - **Factory profiles**: Sledge comes with a set of profiles, which it puts in the
   **Factory** folder of your library the first time it runs. Delete any you don't want;
   they won't come back. Their creators and licences are listed in THIRD-PARTY-NOTICES.md.
+- **Use the profiles you already have**: PROFILE → **Find profiles on this computer...** looks
+  for folders of `.nam` files (your TONE3000 downloads, packs you unzipped) and lists them
+  with tick boxes; the ones you keep ticked are added to the browser. Or add one folder with
+  **Add profile folder...**. Nothing is copied: the profiles stay where they are, and new ones
+  you put in those folders show up on their own. Each folder gets its own entry in the PROFILE
+  menu, with **Remove from Sledge**. Sledge offers the search once (on a new install, the second
+  time you open it, after the first-run notice).
 - **Browse**: the small arrows on the ends of the PROFILE button step through your library.
   A card shows the name of each profile as it loads.
 - **Switch engines**: the **CLIP / NAM** switch flips between the clip types and the loaded

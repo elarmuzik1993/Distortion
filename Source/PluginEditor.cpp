@@ -759,12 +759,27 @@ PluginEditor::PluginEditor(PluginProcessor& p)
         showFirstRunNotice();
         saveSettings();
     }
+
+    // Linked profile folders: settings may have changed in another instance's editor.
+    if (auto xml = juce::parseXML(getSettingsFile()))
+        audioProcessor.setLinkedProfileFolders(ProfileLibrary::parseFolderList(xml->getStringAttribute("profileFolders")));
+
+    // Offer the profile search once, on an editor open after the first-run notice
+    // (never both at once), in real wrappers only (not the snapshot tool).
+    if (settingsFileExisted && audioProcessor.wrapperType != juce::AudioProcessor::wrapperType_Undefined)
+    {
+        juce::Component::SafePointer<PluginEditor> safe(this);
+        juce::MessageManager::callAsync([safe] { if (safe != nullptr) safe->offerProfileSearchOnce(); });
+    }
 }
 
 PluginEditor::~PluginEditor()
 {
     stopTimer();
     foldAnimTimer.stopTimer();
+
+    // A top-level window; it must not outlive the editor.
+    delete profileSearchDialog.getComponent();
 
     // Destroy settings overlay before LookAndFeel instances
     settingsOverlay.reset();
@@ -1677,20 +1692,51 @@ void PluginEditor::showProfileMenu()
             [this](const juce::FileChooser& chooser) { importAndLoadProfiles(chooser.getResults()); });
     });
 
-    // The library, folder by folder as the arrows step through it.
-    juce::PopupMenu libraryMenu;
+    // The library, then each linked folder, in the order the arrows step through them.
     const auto files = library.list();
+    const auto linkedFolders = library.effectiveLinkedFolders();
+    juce::PopupMenu libraryMenu;
+    juce::OwnedArray<juce::PopupMenu> folderMenus;
+    for (int i = 0; i < linkedFolders.size(); ++i)
+        folderMenus.add(new juce::PopupMenu());
     for (const auto& file : files)
     {
-        const auto label = file.getRelativePathFrom(library.getRoot())
-                               .replaceCharacter('\\', '/')
+        const int source = library.sourceOf(file);
+        const auto label = (source >= 0 ? file.getRelativePathFrom(linkedFolders[source]).replaceCharacter('\\', '/')
+                                        : library.displayPath(file))
                                .upToLastOccurrenceOf(".", false, false);
-        libraryMenu.addItem(label, true, file.getFullPathName() == status.path,
-                            [this, file]() { loadLibraryProfile(file, 0); });
+        auto& target = source >= 0 ? *folderMenus[source] : libraryMenu;
+        target.addItem(label, true, file.getFullPathName() == status.path,
+                       [this, file]() { loadLibraryProfile(file, 0); });
     }
-    if (files.isEmpty())
+    if (libraryMenu.getNumItems() == 0)
         libraryMenu.addItem("Empty: profiles you load are added here", false, false, nullptr);
     menu.addSubMenu("Library", libraryMenu);
+    for (int i = 0; i < linkedFolders.size(); ++i)
+    {
+        const auto folder = linkedFolders[i];
+        auto& sub = *folderMenus[i];
+        if (sub.getNumItems() == 0)
+            sub.addItem(folder.isDirectory() ? "No profiles here" : "Folder not found", false, false, nullptr);
+        sub.addSeparator();
+        sub.addItem("Show folder", folder.isDirectory(), false, [folder]() { folder.startAsProcess(); });
+        sub.addItem("Remove from Sledge", [this, folder]() { unlinkProfileFolder(folder); });
+        menu.addSubMenu(ProfileLibrary::folderLabel(folder), sub);
+    }
+
+    menu.addSeparator();
+    menu.addItem("Add profile folder...", [this]()
+    {
+        profileChooser = std::make_unique<juce::FileChooser>("Add a folder of NAM profiles",
+                                                             juce::File::getSpecialLocation(juce::File::userHomeDirectory));
+        profileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+            [this](const juce::FileChooser& chooser)
+            {
+                if (chooser.getResult().isDirectory())
+                    linkProfileFolders({ chooser.getResult() });
+            });
+    });
+    menu.addItem("Find profiles on this computer...", [this]() { showProfileSearch(false); });
     menu.addItem("Show library folder", [library]()
     {
         const auto root = library.getRoot();
@@ -1733,6 +1779,62 @@ void PluginEditor::importAndLoadProfiles(const juce::Array<juce::File>& files)
                                          .withAssociatedComponent(this),
                                      nullptr);
     }
+}
+
+void PluginEditor::linkProfileFolders(const juce::Array<juce::File>& folders)
+{
+    auto linked = audioProcessor.getLinkedProfileFolders();
+    for (const auto& folder : folders)
+        linked.addIfNotAlreadyThere(folder);
+    writeSettingsAttribute("profileFolders", ProfileLibrary::formatFolderList(linked));
+    audioProcessor.setLinkedProfileFolders(linked);
+}
+
+void PluginEditor::unlinkProfileFolder(const juce::File& folder)
+{
+    auto linked = audioProcessor.getLinkedProfileFolders();
+    linked.removeAllInstancesOf(folder);
+    writeSettingsAttribute("profileFolders", ProfileLibrary::formatFolderList(linked));
+    audioProcessor.setLinkedProfileFolders(linked);
+}
+
+void PluginEditor::showProfileSearch(bool withIntro)
+{
+    if (profileSearchDialog != nullptr)
+    {
+        profileSearchDialog->toFront(true);
+        return;
+    }
+    juce::Component::SafePointer<PluginEditor> safe(this);
+    auto* content = new ProfileSearchContent(audioProcessor.getProfileLibrary().computerSearchOptions(), withIntro,
+        [safe](const juce::Array<juce::File>& folders)
+        {
+            if (safe != nullptr)
+                safe->linkProfileFolders(folders);
+        });
+    juce::DialogWindow::LaunchOptions opts;
+    opts.content.setOwned(content);
+    opts.dialogTitle = "Find NAM profiles";
+    opts.dialogBackgroundColour = juce::Colour(0xFF111111);
+    opts.escapeKeyTriggersCloseButton = true;
+    opts.useNativeTitleBar = false;
+    opts.resizable = false;
+    opts.componentToCentreAround = this;
+    if (auto* dw = opts.launchAsync())
+    {
+        profileSearchDialog = dw;
+        dw->toFront(true);
+    }
+}
+
+void PluginEditor::offerProfileSearchOnce()
+{
+    auto xml = juce::parseXML(getSettingsFile());
+    if (xml == nullptr || xml->getBoolAttribute("profileSearchOffered", false))
+        return;
+    writeSettingsAttribute("profileSearchOffered", "1");
+    if (audioProcessor.getLinkedProfileFolders().isEmpty())
+        showProfileSearch(true);
 }
 
 void PluginEditor::loadLibraryProfile(const juce::File& file, int direction,
@@ -1808,10 +1910,10 @@ void PluginEditor::showProfileCard(const juce::File& file, int direction, Profil
         if (position.index >= 0)
         {
             content.detail = juce::String(position.index + 1) + " / " + juce::String(position.count);
-            const auto folder = file.getParentDirectory();
-            if (folder != library.getRoot())
-                content.detail = folder.getRelativePathFrom(library.getRoot()).replaceCharacter('\\', '/')
-                               + "  |  " + content.detail;
+            // Its folder: in the library, or a linked folder's label and the path there.
+            const auto folder = library.displayPath(file).upToLastOccurrenceOf("/", false, false);
+            if (folder.isNotEmpty())
+                content.detail = folder + "  |  " + content.detail;
         }
     }
     profileCardFile = file;
