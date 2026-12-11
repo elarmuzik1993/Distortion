@@ -9,6 +9,14 @@ body:
       placeholder: e.g. Bitwig Studio 5.1.9, Cubase Pro 13, Studio One 6.5
     validations:
       required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sledge Version
+      description: Shown in grey in the bottom-left corner of the plugin window.
+      placeholder: e.g. v2.5.0
+    validations:
+      required: true
   - type: dropdown
     id: os
     attributes:
@@ -35,6 +43,6 @@ body:
     id: details
     attributes:
       label: Test Details & Observations
-      description: Notes on automation, preset saving, resizing, transport sync (LFO), or pluginval pass.
+      description: Which of the checks in docs/DAW_QA_matrix.md you ran and what happened (automation, save and recall, resizing, LFO sync, pluginval).
     validations:
       required: true

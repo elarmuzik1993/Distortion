@@ -62,10 +62,8 @@ __pycache__/
 .claude/
 CLAUDE.md
 GEMINI.md
-RELEASE_CHECKLIST.md
 realtime-audio-safety-checklist.md
 docs/superpowers/
 docs/Fractional Delay Compensation (DSP).md
 docs/DISTORTION_44KHZ_TEST_PROCEDURE.txt
 docs/Architecture Contract.md
-docs/DAW_QA_matrix.md

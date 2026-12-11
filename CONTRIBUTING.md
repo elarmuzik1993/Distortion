@@ -27,9 +27,9 @@ much cheaper than finding out in review.
 You need CMake 3.22+ and a C++17 compiler. **JUCE 7.0.12 is fetched
 automatically** by CMake at a pinned tag — you do not install it yourself.
 
-Platform extras: ALSA development libraries on Linux
-(`libasound2-dev`, plus `libcurl4-openssl-dev` for `juce_core`), Xcode
-command-line tools on macOS.
+Platform extras: on Linux, JUCE's development headers (Debian/Ubuntu names:
+`libasound2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev libxrandr-dev
+libxinerama-dev libxcursor-dev libxext-dev`); Xcode command-line tools on macOS.
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -40,14 +40,26 @@ The built plugin lands in `build/Distortion_artefacts/Release/VST3/`.
 
 ## Before you open a pull request
 
-**Run the tests.** 3100+ assertions, a JUCE `UnitTest` runner covering DSP,
+**Run the tests.** 7000+ assertions, a JUCE `UnitTest` runner covering DSP,
 compression, LFO, `processBlock`, thread safety, sample rates from 44.1k to 192k,
-the graphic EQ, state I/O, factory presets and settings persistence.
+the graphic EQ, state I/O, factory presets and settings persistence. One command
+runs the static checks, the backend tests, the build and every test group, the same
+as CI:
+
+```bash
+bash scripts/verify.sh
+```
+
+While iterating, build and run the tests directly; a name filter runs only the
+matching groups:
 
 ```bash
 cmake --build build --target DistortionTests
-./build/DistortionTests_artefacts/Debug/DistortionTests
+./build/DistortionTests_artefacts/Release/DistortionTests "Graphic EQ"
 ```
+
+**If your change alters the sound**, the golden audio tests fail on purpose:
+regenerate the references (`AGENTS.md`, "Golden Audio") and say why in the PR.
 
 **Add a test for what you changed.** A bugfix without a failing-then-passing test
 is hard to keep fixed.
@@ -80,8 +92,9 @@ These are not style preferences. Each one is load-bearing.
   the audio thread contention-free — please do not reintroduce one.
 - **Consume `SmoothedValue` in a sample-first loop**, or you will exhaust the
   ramp partway through a buffer.
-- **DSP constants belong in the `DSPConstants` namespace** in
-  `PluginProcessor.h`, not scattered as literals.
+- **DSP constants belong in the `DSPConstants` namespace**, not scattered as
+  literals: in `PluginProcessor.h`, or in the header that owns them
+  (`ShapeFilter.h`, `SubGuardSplitter.h`, `GraphicEqCurve.h`).
 - **Adding a dependency means adding its notice.** Append it to
   `THIRD-PARTY-NOTICES.md` and confirm the licence is GPL v3-compatible. This is
   a distribution obligation, not bookkeeping.
@@ -92,10 +105,10 @@ These are not style preferences. Each one is load-bearing.
 
 ## What CI runs
 
-Every pull request builds and tests on **Windows and Linux**, and runs pluginval
-at strictness 10 on both. The **macOS** job is gated to version tags and manual
-dispatch, so a green PR has not been checked on macOS — if your change touches
-macOS-specific code or packaging, say so in the PR and it can be dispatched.
+Every pull request that changes more than docs builds and tests on **Windows,
+Linux and macOS**, and runs pluginval at strictness 10 on all three, plus `auval`
+on macOS (the universal arm64 + x86_64 build). A PR that touches only Markdown,
+`docs/` or `.agents/` skips the builds; they still report success.
 
 ## Licence
 
@@ -117,3 +130,7 @@ the PR — for a typo or a docs fix I would rather have the fix than the paperwo
 ## Where to read next
 
 - [`CHANGELOG.md`](CHANGELOG.md) — what changed and when.
+- [`ROADMAP.md`](ROADMAP.md) — where the project is going, and what was decided against.
+- [`AGENTS.md`](AGENTS.md) — the architecture: signal chain, engineering rules, build and
+  release details.
+- [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) — what every control does.

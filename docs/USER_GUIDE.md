@@ -184,8 +184,8 @@ An LA-2A-style compressor that evens out the level after the distortion.
 - **Stereo** and **Scope Length**: how the oscilloscope draws.
 
 **Diagnostics**
-- **Bug Reports**: sends anonymous crash and error reports so problems can be fixed. On by
-  default; switch it off any time. **Report a Bug** lets you describe a problem yourself.
+- **Bug Reports**: sends anonymous crash and error reports, and a once-a-day usage ping, so
+  problems can be fixed. On by default; switch it off any time (both stop). **Report a Bug** lets you describe a problem yourself.
   What is sent is described in [PRIVACY.md](PRIVACY.md).
 
 ---

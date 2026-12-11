@@ -7,8 +7,8 @@ next tagged release.
 
 | Version | Supported |
 |---|---|
-| 2.3.x | ✅ |
-| < 2.3 | ❌ |
+| Latest release ([Releases](https://github.com/elarmuzik1993/Distortion/releases/latest)) | ✅ |
+| Anything older | ❌ |
 
 ## Reporting a vulnerability
 
@@ -28,10 +28,11 @@ about it. If you would like credit in the release notes, say so and I will add i
 The plugin is an audio processor, so most of its attack surface is small. The
 parts most worth a look:
 
-- **The diagnostics reporter.** Sledge can send anonymous bug reports over HTTPS
-  (opt-out, off with one switch). It transmits version, OS, host, sample rate and
-  block size, anomaly counts and a random install ID — no audio, no presets, no
-  file paths, no personal data. What it collects and how to disable it is in
+- **The diagnostics reporter.** Sledge can send anonymous bug reports and a
+  once-a-day usage ping over HTTPS (opt-out, both off with one switch). They carry
+  version, OS, host, sample rate and block size, anomaly counts, a random install
+  ID and, for a report you write, your message — no audio, no presets, no file
+  paths. What it collects and how to disable it is in
   [`docs/PRIVACY.md`](docs/PRIVACY.md). If you find it sending anything beyond
   what that document describes, that is a bug worth reporting privately.
 - **State and preset loading.** The plugin parses XML state supplied by the host
