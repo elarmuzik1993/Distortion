@@ -206,6 +206,60 @@ juce::String ProfileLibrary::fingerprint(const juce::File& file)
     return juce::String(file.getSize()) + "-" + juce::String::toHexString(static_cast<juce::int64>(hash));
 }
 
+juce::File ProfileLibrary::bundledFactoryRoot()
+{
+    // In a plugin this is the plugin binary itself, not the host.
+    const auto binary = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+    return binary.getParentDirectory().getParentDirectory().getChildFile("Resources").getChildFile("Profiles");
+}
+
+int ProfileLibrary::seedFactory(const juce::File& source) const
+{
+    if (! source.isDirectory() || root == juce::File())
+        return 0;
+
+    const auto sources = ProfileLibrary(source).list();
+    if (sources.isEmpty())
+        return 0;
+
+    // Two hosts opening Sledge at once must not copy over each other.
+    juce::InterProcessLock lock("SledgeDistortionFactoryProfiles");
+    const juce::InterProcessLock::ScopedLockType hold(lock);
+
+    const auto marker = root.getChildFile(".factory-seeded");
+    juce::StringArray seeded;
+    seeded.addLines(marker.loadFileAsString());
+    seeded.removeEmptyStrings();
+    const int recordedBefore = seeded.size();
+
+    const auto destination = root.getChildFile(factoryFolderName);
+    int copied = 0;
+    for (const auto& file : sources)
+    {
+        const auto relative = file.getRelativePathFrom(source).replaceCharacter('\\', '/');
+        if (seeded.contains(relative))
+            continue;
+
+        const auto target = destination.getChildFile(relative);
+        if (! target.existsAsFile())
+        {
+            const auto part = target.withFileExtension(".part");
+            if (! target.getParentDirectory().createDirectory().wasOk()
+                || ! file.copyFileTo(part) || ! part.moveFileTo(target))
+            {
+                part.deleteFile();
+                continue;   // not recorded: tried again next time
+            }
+            ++copied;
+        }
+        seeded.add(relative);
+    }
+
+    if (seeded.size() != recordedBefore)
+        marker.replaceWithText(seeded.joinIntoString("\n") + "\n");
+    return copied;
+}
+
 juce::File ProfileLibrary::findByFingerprint(const juce::String& print, const juce::String& preferredName) const
 {
     const auto size = print.upToFirstOccurrenceOf("-", false, false).getLargeIntValue();

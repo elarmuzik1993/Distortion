@@ -350,6 +350,17 @@ function(distortion_embed_licences target bundle_dir)
         COMMENT "Embedding LICENSE + THIRD-PARTY-NOTICES.md into ${target}"
         VERBATIM
     )
+    # Factory NAM profiles ride along in the same folder; the plugin copies them
+    # into the user's profile library on first run (ProfileLibrary::seedFactory).
+    # Each one's licence and credit is in THIRD-PARTY-NOTICES.md.
+    if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/Resources/Profiles")
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/Resources/Profiles"
+                    "${bundle_dir}/Contents/Resources/Profiles"
+            COMMENT "Embedding factory NAM profiles into ${target}"
+            VERBATIM
+        )
+    endif()
 endfunction()
 
 set(DISTORTION_ARTEFACTS "${CMAKE_BINARY_DIR}/Distortion_artefacts/$<CONFIG>")
