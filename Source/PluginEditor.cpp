@@ -1676,7 +1676,16 @@ void PluginEditor::showProfileMenu()
     }
     if (status.error.isNotEmpty())
     {
-        menu.addItem(status.error, false, false, nullptr);
+        // A menu is as wide as its widest line, so a full path stretched it across
+        // the screen: name the file as the browser does and cap the length.
+        auto error = status.path.isNotEmpty()
+                         ? status.error.replace(juce::File(status.path).getFullPathName(),
+                                                library.displayPath(juce::File(status.path)))
+                         : status.error;
+        constexpr int maxErrorChars = 70;
+        if (error.length() > maxErrorChars)
+            error = error.substring(0, maxErrorChars - 3).trimEnd() + "...";
+        menu.addItem(error, false, false, nullptr);
         menu.addSeparator();
     }
 
