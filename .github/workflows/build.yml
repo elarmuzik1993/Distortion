@@ -159,7 +159,8 @@ jobs:
       shell: bash
       run: |
         curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip
-        unzip -q -o pluginval.zip
+        # 7z, not unzip: the Windows runner image dropped unzip (exit 127, 2026-12-11).
+        7z x -y pluginval.zip > /dev/null
         ./pluginval.exe --strictness-level 10 --timeout-ms 600000 --validate "build/Distortion_artefacts/${{ env.BUILD_TYPE }}/VST3/Sledge Distortion.vst3"
 
     - name: Sign VST3 (Azure Trusted Signing)
