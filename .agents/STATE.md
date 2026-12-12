@@ -11,8 +11,8 @@
   bundles. A local arm64 `.pkg` passed every CI payload check 2026-12-11; never installed yet.
 - Website: `docs/WEBSITE_DOWNLOAD.md` (latest-release link snippet, Mac copy, a `curl` install
   with no prompt). Only Developer ID + notarization removes the prompt for the download button.
-- NAM: 28 factory captures (CC BY) seeded into `<library>/Factory`; a fresh install opens playing
-  the default (Von Werlhof XXX808). Linked folders. `ROADMAP.md`. Verify passes 2026-12-12 (7555).
+- NAM: 28 factory captures (CC BY) seeded into `<library>/Factory`; with nothing chosen, NAM plays
+  the default (Von Werlhof XXX808). Linked folders. `ROADMAP.md`. Verify passes 2026-12-12 (7536).
 - Bench: `DistortionBench`; Linux CI gates instructions at +3% over `bench/instructions-baseline.json`.
 
 ## Next

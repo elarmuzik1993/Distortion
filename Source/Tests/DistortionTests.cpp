@@ -9853,22 +9853,6 @@ void ProfileLibraryTests::runTest()
                "A deleted default: none, so the switch opens the menu");
     }
 
-    beginTest("A new instance opens with the last profile chosen, or on a fresh install the default");
-    {
-        const juce::File fallback("/lib/Factory/default.nam");
-        const juce::String chosen = juce::File("/lib/chosen.nam").getFullPathName();
-        expect(ProfileLibrary::startupProfile(true, {}, fallback) == fallback,
-               "Fresh install (nothing chosen): the default factory profile");
-        expect(ProfileLibrary::startupProfile(true, chosen, fallback) == juce::File(chosen),
-               "The user's last choice wins over the default");
-        expect(ProfileLibrary::startupProfile(false, {}, fallback) == juce::File(),
-               "Recall Profile off: nothing, so the instance opens on CLIP");
-        expect(ProfileLibrary::startupProfile(false, chosen, fallback) == juce::File(),
-               "Recall Profile off ignores the last choice too");
-        expect(ProfileLibrary::startupProfile(true, "relative.nam", fallback) == juce::File(),
-               "A malformed lastProfile: nothing, not the default");
-    }
-
     beginTest("The default factory profile ships, loads, and sits in the seeded Factory folder");
     {
         const juce::File shippedRoot(DISTORTION_FACTORY_PROFILES_DIR);

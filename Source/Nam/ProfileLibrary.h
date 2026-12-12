@@ -185,15 +185,6 @@ public:
     static juce::File profileToResume(const juce::String& lastCleared, const juce::String& lastChosen,
                                       const juce::File& fallback = {});
 
-    // What a new instance opens with, before any session or load says otherwise:
-    // with Recall Profile on, the last profile chosen in an editor (settings'
-    // lastProfile), or on a fresh install, where none was ever chosen, `fallback`
-    // (the default factory profile), so a new user hears a profile straight away.
-    // Nothing with Recall Profile off or for a lastProfile that is not an absolute
-    // path. A file that has gone is skipped later (loadStartupProfileOnce).
-    static juce::File startupProfile(bool recallLastProfile, const juce::String& lastProfile,
-                                     const juce::File& fallback);
-
     // Identifies a profile's content independently of where it lives: its size
     // and a 64-bit FNV-1a hash of its bytes, "<size>-<hash>". Empty if unreadable.
     static juce::String fingerprint(const juce::File& file);

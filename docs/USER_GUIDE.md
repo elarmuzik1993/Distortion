@@ -100,9 +100,7 @@ are free to download online.
 - **Remove**: PROFILE → **Clear profile**. **Show library folder** opens the folder in your
   file browser.
 - Drive sets how hard the capture is driven, and EXTREME pushes it further.
-- New instances reopen your last profile, and on a fresh install they open with the factory
-  **Von Werlhof XXX808** already playing. Turn that off in Settings → **Recall Profile** to start
-  new instances on CLIP.
+- New instances reopen your last profile; turn that off in Settings → **Recall Profile**.
 
 ---
 

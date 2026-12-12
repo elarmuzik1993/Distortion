@@ -190,23 +190,18 @@ PluginProcessor::PluginProcessor()
     if (wrapperType != wrapperType_Undefined)
         ProfileLibrary (profileLibraryRoot).seedFactory (ProfileLibrary::bundledFactoryRoot());
 
-    bool recallLastProfile = true;
-    juce::String lastProfile;
     if (auto xml = juce::parseXML (diag::settingsFile()))
     {
         bugReportsEnabled.store (xml->getBoolAttribute ("bugReports", true));
         linkedProfileFolders = ProfileLibrary::parseFolderList (xml->getStringAttribute ("profileFolders"));
-        recallLastProfile = xml->getBoolAttribute ("recallLastProfile", true);
-        lastProfile = xml->getStringAttribute ("lastProfile");
-    }
 
-    // The last profile chosen, or on a fresh install (no settings file, or none
-    // chosen yet) the default factory profile, so a new user hears one straight
-    // away. Never in the console tools (no wrapper): renders and soaks must not
-    // depend on what this machine last loaded.
-    if (wrapperType != wrapperType_Undefined)
-        startupProfile = ProfileLibrary::startupProfile (recallLastProfile, lastProfile,
-                                                         ProfileLibrary (profileLibraryRoot).defaultProfile());
+        // Never in the console tools (no wrapper): renders and soaks must not
+        // depend on what this machine last loaded.
+        const auto lastProfile = xml->getStringAttribute ("lastProfile");
+        if (wrapperType != wrapperType_Undefined && xml->getBoolAttribute ("recallLastProfile", true)
+            && juce::File::isAbsolutePath (lastProfile))
+            startupProfile = juce::File (lastProfile);
+    }
 
     installId = diag::ReportComposer::loadOrCreateInstallId (diag::installIdFile());
     buildReportPipeline (diag::reportsDir(), defaultTransport);

@@ -481,16 +481,6 @@ juce::File ProfileLibrary::profileToResume(const juce::String& lastCleared, cons
     return fallback.existsAsFile() ? fallback : juce::File();
 }
 
-juce::File ProfileLibrary::startupProfile(bool recallLastProfile, const juce::String& lastProfile,
-                                          const juce::File& fallback)
-{
-    if (! recallLastProfile)
-        return {};
-    if (lastProfile.isEmpty())
-        return fallback;
-    return juce::File::isAbsolutePath(lastProfile) ? juce::File(lastProfile) : juce::File();
-}
-
 juce::File ProfileLibrary::defaultProfile() const
 {
     return root == juce::File() ? juce::File()
