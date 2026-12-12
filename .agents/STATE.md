@@ -1,37 +1,39 @@
 # State
 
 ## Now
-- v2.5.0 released 2026-11-25 (notes = CHANGELOG v2.5). CI builds Windows, Linux and macOS
-  (`macos-15`, JUCE 7.0.12 patched by `cmake/PatchJuce.cmake`; ad-hoc signed, no Developer ID).
-- Unreleased (CHANGELOG) = v2.6 "Gentle Drive": gentle drive (`Source/DriveTaper.h`, state v5;
-  owner approved), auto-gain, Decimator, Tone LFO glide (not yet heard), less CPU, Randomize
-  NAM / history / Mutate, EQ shapes, knobs Drive / Blend / Harmonics, outline logo (stopgap).
-- NAM profiles: 28 factory captures (viciousaudio, CC BY) seeded into `<library>/Factory`;
-  linked folders read in place (PROFILE > Add profile folder / Find profiles, offered at the
-  menu's top); a cache so sessions survive a moved file; copies listed once, never imported
-  twice; a TONE3000 link (`docs/plans/2026-12-11-profile-folders-design.md`).
-- `ROADMAP.md`: milestones v2.6 to v3.0, experiments, decisions. Measurements: `docs/MEASUREMENTS.md`.
-- `verify.sh` passes 2026-12-11 (Windows, 7519 assertions).
+- v2.5.0 released 2026-11-25 (CI: Windows, Linux, macOS `macos-15`, JUCE 7.0.12 patched by
+  `cmake/PatchJuce.cmake`; ad-hoc signed). Its macOS `.pkg` has unsealed bundles (checked 2026-12-11).
+- Unreleased (CHANGELOG) = v2.6 "Gentle Drive": gentle drive (`Source/DriveTaper.h`, state v5),
+  auto-gain, Decimator, Tone LFO glide (not yet heard), less CPU, Randomize NAM / history /
+  Mutate, EQ shapes, knobs Drive / Blend / Harmonics, outline logo, bug-report fixes, Mac installer.
+- macOS `.pkg`: shared `installer/macos/postinstall` clears quarantine and restarts the AU
+  registrar (no Terminal step); conclusion page; macOS 11+; `build_pkg.sh` and CI refuse unsealed
+  bundles. A local arm64 `.pkg` passed every CI payload check 2026-12-11; never installed yet.
+- Website: `docs/WEBSITE_DOWNLOAD.md` (latest-release link snippet, Mac copy, a `curl` install
+  with no prompt). Only Developer ID + notarization removes the prompt for the download button.
+- NAM: 28 factory captures (CC BY) seeded into `<library>/Factory`, linked folders. `ROADMAP.md`.
+- `verify.sh` passes 2026-12-11 (macOS, 7519 assertions).
 
 ## Next
-1. Owner, in a host: the PROFILE menu (the search offer at its top, TONE3000 link, Add profile
-   folder, Remove from Sledge), the search window, dropping a renamed copy, factory seeding.
-2. v2.6 release (ROADMAP v2.6 checklist): owner hears a fast Tone LFO, decides MIX -> Dry/Wet and
-   Bit Crusher's migrated steps, tries Report a Bug and Randomize in a host; backend health run;
+1. Owner, Mac: install a `.pkg` once (`build_pkg.sh` on sealed Release bundles; dev CI runs
+   upload none): it ends on the "installed" page and Logic lists the AU.
+2. Owner, in a host: the PROFILE menu (search offer, TONE3000 link, Add profile folder, Remove
+   from Sledge), the search window, dropping a renamed copy, factory seeding.
+3. v2.6 release (ROADMAP v2.6 checklist): hear a fast Tone LFO, decide MIX -> Dry/Wet and Bit
+   Crusher's migrated steps, try Report a Bug and Randomize in a host; backend health run;
    restore `RELEASE_CHECKLIST.md` / `docs/DAW_QA_matrix.md` (untracked); bump and tag.
-3. v2.7 XXX mode: brainstorm into `docs/plans/` (crush, folding voicing, tamer off, how it switches).
-4. Owner, Mac: land local `feat/bench-harness` (rebase on `main`, verify, PR). Vector logo; signing.
+4. After the v2.6 tag: put the website's Mac button live; no Mac link to v2.5.0.
+5. v2.7 XXX mode: brainstorm into `docs/plans/`. Owner, Mac: land local `feat/bench-harness`.
 
 ## Decisions
-- Audience (owner): bedroom trap / experimental producers, not guitarists; Sledge is saturation,
-  not an amp sim. No IR loader, noise gate or amp chains. Ship curated full-rig / pedal profiles.
-- Only redistributable captures ship (CC BY / CC0 / GPL-compatible, credited in
-  THIRD-PARTY-NOTICES). TONE3000's default T3K licence forbids it: the owner's "For Sledge" set
-  needs each creator's written permission; never strip names or metadata to hide a source.
-- Do a few things well (owner): features live inside existing controls, no new panels.
+- Audience (owner): bedroom trap / experimental producers; saturation, not an amp sim. Only
+  redistributable captures ship (CC BY / CC0 / GPL-compatible, credited); TONE3000's T3K licence
+  forbids it without each creator's written permission. Features live in existing controls.
 - Sound (owner): normal mode gentle like Saturn 2; EXTREME lo-fi grit; XXX mode harder still.
-- Ramps keep the sound bit-exact at rest; Bit Crusher's golden allows 0.5% cross-compiler flips (owner).
+  Ramps stay bit-exact at rest; Bit Crusher's golden allows 0.5% cross-compiler flips.
 - JUCE stays 7.0.12, patched (JUCE 8's terms differ). No Developer ID (cost), reconsider by v2.7.
+- Unsigned Mac: Open Anyway or the `curl` install, no quarantine tricks (they read as malware).
+  Release assets stay version-stamped; the website resolves the latest through the API.
 - Merge once all three builds pass (manual dispatch is refused, 403); release steps: ROADMAP.md.
 
 ## Known issues

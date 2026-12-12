@@ -77,6 +77,9 @@ Ship what is on `main` under *Unreleased* in `CHANGELOG.md`.
       them as the release gate, but neither is tracked in git. The DAW list names FL Studio,
       Ableton Live and Logic first (the audience's hosts).
 - [ ] Release host pass on all three platforms, FL Studio included.
+- [ ] Owner, Mac: install a `.pkg` once (dev CI runs upload none; build one with
+      `installer/macos/build_pkg.sh`): it ends on the "installed" page, Logic lists the AU.
+      v2.5.0's `.pkg` has unsealed bundles: link no Mac download before v2.6.
 - [ ] Version bump, CHANGELOG section, tag `v2.6.0`.
 
 **Exit**: `RELEASE_CHECKLIST.md` passes; all three CI builds green on the tagged commit;

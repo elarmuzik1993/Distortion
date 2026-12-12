@@ -13,7 +13,15 @@
     <organization>com.monolitbeatz</organization>
     <license file="LICENSE"/>
     <readme file="THIRD-PARTY-NOTICES.txt"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
     <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <!-- Matches the binary's deployment target (CMakeLists.txt, 11.0): refuse
+         older systems up front instead of installing a plug-in that cannot load. -->
+    <allowed-os-versions>
+        <os-version min="11.0"/>
+    </allowed-os-versions>
+    <!-- System-wide only: the payload goes to /Library and /Applications. -->
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
 
     <choices-outline>
         <line choice="choice_vst3"/>

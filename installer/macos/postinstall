@@ -1,0 +1,30 @@
+#!/bin/bash
+# =============================================================================
+# postinstall - shared by every component package build_pkg.sh makes.
+#
+# Installer runs it as root after each component lands, with:
+#   $1 the component package, $2 its install location, $3 the target volume.
+#
+# 1. Clear any quarantine flag on the installed bundle, so a download from the
+#    website needs no Terminal step after the installer (INSTALL.md used to ask
+#    for `sudo xattr -dr com.apple.quarantine ...`).
+# 2. For the Audio Unit, restart the AU registrar so Logic Pro / GarageBand see
+#    the new or upgraded plug-in without a log-out.
+#
+# Never fail the install over either step: the plug-in is already in place.
+# =============================================================================
+LOCATION="${2:-}"
+[[ -n "$LOCATION" && -d "$LOCATION" ]] || exit 0
+
+for name in "Sledge Distortion.vst3" "Sledge Distortion.component" "Sledge Distortion.app"; do
+    bundle="$LOCATION/$name"
+    if [[ -e "$bundle" ]]; then
+        /usr/bin/xattr -dr com.apple.quarantine "$bundle" 2>/dev/null || true
+    fi
+done
+
+if [[ -e "$LOCATION/Sledge Distortion.component" ]]; then
+    /usr/bin/killall -9 AudioComponentRegistrar 2>/dev/null || true
+fi
+
+exit 0

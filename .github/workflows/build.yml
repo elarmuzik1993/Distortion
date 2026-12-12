@@ -549,8 +549,8 @@ jobs:
     # licence copy and the moduleinfo.json fix change it after linking, so
     # `codesign --verify` fails and Apple Silicon hosts may refuse to load it.
     # An ad-hoc signature ("-") seals each finished bundle. It is not a
-    # Developer ID: Gatekeeper still warns on download, and users still clear
-    # quarantine as INSTALL.md says. It runs before pluginval and auval so they
+    # Developer ID: Gatekeeper still warns on download, and users still click
+    # Open Anyway as INSTALL.md says. It runs before pluginval and auval so they
     # validate the bundles that ship, and is the exact complement of the
     # Developer ID step's condition below, so a bundle is never signed twice.
     - name: Codesign plugins (ad-hoc, no Developer ID)
@@ -621,7 +621,7 @@ jobs:
           "$BASE/Standalone/Sledge Distortion.app" \
           dist
 
-    - name: Verify licence files are in the .pkg payload
+    - name: Verify the .pkg payload (licences, seals, scripts)
       run: |
         # The licence and Read Me panes are transient installer UI - they leave
         # nothing on disk. What makes the .pkg compliant is the copy embedded in
@@ -634,11 +634,19 @@ jobs:
         # Guard the guard: an empty expansion must not read as "nothing missing".
         find pkgcheck -name "Sledge Distortion.vst3" -maxdepth 6 | grep -q . \
           || { echo "::error::pkg expansion produced no VST3 bundle - check failed to run"; exit 1; }
-        for f in LICENSE THIRD-PARTY-NOTICES.md; do
+        for f in LICENSE THIRD-PARTY-NOTICES.md "Profiles/viciousaudio/Cali High Gain.nam"; do
           find pkgcheck -path "*/Contents/Resources/$f" | grep -q . \
             || { echo "::error::missing from .pkg payload: Contents/Resources/$f"; exit 1; }
         done
-        echo "pkg payload carries LICENSE + THIRD-PARTY-NOTICES.md"
+        echo "pkg payload carries LICENSE, THIRD-PARTY-NOTICES.md and the factory profiles"
+        # What ships must be sealed (v2.5.0's bundles were not) and every
+        # component must carry the postinstall that clears quarantine.
+        for c in vst3 au app; do
+          test -x "pkgcheck/$c.pkg/Scripts/postinstall" \
+            || { echo "::error::$c.pkg has no postinstall script"; exit 1; }
+        done
+        find pkgcheck -maxdepth 3 -path "*/Payload/Sledge Distortion.*" -print0 \
+          | xargs -0 -n1 codesign --verify --deep --strict --verbose=2
 
     - name: Notarize + staple installer
       if: env.APPLE_ID != '' && env.APPLE_APP_PASSWORD != '' && env.APPLE_TEAM_ID != ''

@@ -31,6 +31,9 @@ Full development history, newest first.
 - **A report the server refuses as invalid is dropped** instead of being retried at every launch for 30 days. A report turned away for being over the hourly limit still waits and goes later.
 - **When the queue is full, automatic reports are dropped before ones you wrote.**
 
+**Install**
+- **The macOS installer needs no Terminal step.** It clears the download quarantine and refreshes the Audio Unit list itself, ends on a page saying where everything went, and refuses macOS older than 11 up front. The plug-ins inside are properly sealed now (2.5.0's were changed after signing, which Apple Silicon hosts can refuse), and the build fails if they ever are not.
+
 ---
 
 ## v2.5 — CLIP / NAM Switch, EQ End Filters & Better Installers

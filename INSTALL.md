@@ -55,8 +55,8 @@ emulation).
 
 ## macOS
 
-The macOS build is **unsigned**, so macOS quarantines it on download. Clear the
-quarantine flag once and it loads normally.
+The macOS build is **unsigned** (ad-hoc signed, no Apple Developer ID), so macOS
+asks for one extra click the first time you open the installer.
 
 1. Open `SledgeDistortion-<version>-macOS.pkg`. Because it's unsigned, macOS
    blocks the first double-click:
@@ -69,24 +69,29 @@ quarantine flag once and it loads normally.
    - VST3 → `/Library/Audio/Plug-Ins/VST3`
    - AU → `/Library/Audio/Plug-Ins/Components`
    - Standalone → `/Applications`
-2. Open **Terminal** and run these two lines to clear the quarantine flag. They
-   need `sudo` — the installer puts the plugins in a system folder owned by
-   root, so without it you'll get `Operation not permitted`. Enter your login
-   password when prompted:
-   ```bash
-   sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/Sledge Distortion.vst3"
-   sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/Sledge Distortion.component"
-   ```
-3. Rescan plugins in your DAW (in Logic, you may need to reset the AU cache /
-   revalidate). Done.
+2. Rescan plugins in your DAW. Done. The installer clears the download
+   quarantine and refreshes the Audio Unit list itself (2.5.0 and older needed
+   the Terminal step below).
 
-> If Logic Pro rejects the AU on first scan, quit Logic, run the `sudo xattr`
-> commands above, then reopen — Logic re-validates and it passes.
+> If Logic Pro doesn't list the AU, open **Settings → Plug-in Manager**, select
+> Sledge Distortion and click **Reset & Rescan Selection**.
+
+**Comfortable with Terminal?** This downloads and installs the latest release with
+no security prompt (files fetched with `curl` aren't quarantined). It asks for your
+login password:
+```bash
+url=$(curl -fsSL https://api.github.com/repos/elarmuzik1993/Distortion/releases/latest | grep -o 'https://[^"]*-macOS\.pkg' | head -n1) && curl -fL -o /tmp/SledgeDistortion.pkg "$url" && sudo installer -pkg /tmp/SledgeDistortion.pkg -target /
+```
 
 **Prefer not to use the installer?** `SledgeDistortion-<version>-macOS.zip`
 contains the VST3 and AU bundles to copy into the folders listed above by hand.
-The same `sudo xattr` step applies. Note the Standalone app ships only in the
-`.pkg`.
+Then clear the quarantine flag in **Terminal** (it needs `sudo` because those
+folders belong to the system; enter your login password when asked):
+```bash
+sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/Sledge Distortion.vst3"
+sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/Sledge Distortion.component"
+```
+Note the Standalone app ships only in the `.pkg`.
 
 **System requirements:** macOS 11.0 (Big Sur) or later. Universal binary — runs
 natively on both Apple Silicon and Intel.
