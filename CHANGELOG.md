@@ -19,6 +19,7 @@ Full development history, newest first.
 **UI**
 - **Tooltips work, and are on to start.** The Settings switch never showed any; now hovering the main knobs and buttons says what they do. Turn it off in Settings once you know them.
 - **The window opens at 80%** instead of 70% on a fresh install. Your saved size is kept.
+- **"Lin. Phase Dry" is now called "Linear Phase"**, in Settings and in your host's automation list: it changes the whole signal path, not only the dry one. Off is still the default. On adds about 0.8 ms of latency. Sessions and automation are unaffected.
 - **New Monolit logo in the title bar**: the new outline MONOLIT mark, drawn a little larger and clear of the toolbar buttons.
 - **Clearer knob names: Distortion Amount is now Drive, Dist Mix is now Blend, and Wave Mix is now Harmonics.** Wave Mix never blended anything back in (it adds a second saturator), so it read like a third mix control. The new names also appear in your host's automation list, the LFO Target menu and the lock menu. Only the names changed: sessions, presets and automation are unaffected.
 - **"Anti-Alias" is now called "Smooth Tone".** The Settings switch never touched aliasing (the oversampler handles that); it moves the Tone filter after the waveshaper, so the filter also tames the harmonics the waveshaper adds. Only the label changed: sessions, presets and automation are unaffected, and it still defaults to off.

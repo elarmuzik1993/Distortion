@@ -181,13 +181,17 @@ An LA-2A-style compressor that evens out the level after the distortion.
 
 **Processing**
 - **Smooth Tone**: puts the Tone filter after the Harmonics waveshaper, so it also softens the
-  harmonics the waveshaper adds. Off (default) is grittier. It only matters with Tone
-  turned down. (Called "Anti-Alias" before; aliasing is handled by Oversampling.)
+  harmonics the waveshaper adds. Off (default) is grittier. It only matters with
+  Harmonics turned up and Tone turned down. (Called "Anti-Alias" before; aliasing is
+  handled by Oversampling.)
 - **Oversampling**: Off, 2x or 4x (default). Higher sounds cleaner on bright, heavy
   distortion and uses more CPU.
 - **Auto Gain**: keeps the level steady as you change the drive. On by default.
-- **Lin. Phase Dry**: keeps the clean signal perfectly lined up with the processed one when
-  you blend them with MIX. Leave it off unless you hear phasing at partial mix.
+- **Linear Phase**: linear-phase oversampling filters instead of the default ones. It removes
+  a small phase shift in the top octave, but adds about 0.8 ms of latency and a faint
+  pre-ring on sharp hits. Off (default) suits playing live. Blending with MIX never phases
+  either way: the clean signal is always lined up with the processed one. (Called "Lin.
+  Phase Dry" before.)
 - **Legacy Filter**: turns the Shape knob back into the filter knob from version 2.3, for
   old projects. Sessions that used it switch it on by themselves.
 - **Recall Profile**: new instances reopen your last NAM profile.

@@ -141,8 +141,8 @@ program-dependent RMS tracking, 3:1 and 12:1 ratios, and 15% tube harmonics.
 
 **Signal integrity** — auto-gain compensation, harmonic density scaling to keep
 2–5 kHz from turning harsh, DC blocking, ISP soft clipping at −0.3 dBFS, a −0.5
-dBFS output ceiling as the last gain stage, a phase-coherent Linear Phase Dry
-path with no comb filtering at partial mix, and latency reported to the host for
+dBFS output ceiling as the last gain stage, a phase-aligned dry path with no comb
+filtering at partial mix (optional linear-phase oversampling), and latency reported to the host for
 PDC — re-imposed on the bypass path so toggling causes no timing jump.
 
 16 factory presets. 4500+ test assertions, and every build is validated with

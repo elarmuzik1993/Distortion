@@ -4766,7 +4766,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{ "linearPhaseDry", 1 },
-        "Linear Phase Dry",
+        "Linear Phase",   // ID unchanged; the name was "Linear Phase Dry", but it changes both paths
         false));  // Default OFF — preserves existing IIR character and sessions
 
     // Mono Input. A single-input instrument (a bass or guitar on interface input 1)
