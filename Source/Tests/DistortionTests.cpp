@@ -10074,6 +10074,47 @@ void ProfileLibraryTests::runTest()
         expectEquals(fromSource, 0, "Source lists nothing, which the menu now explains");
     }
 
+    beginTest("Linking a folder that adds no profile is refused; new, mixed and empty folders link");
+    {
+        ScratchFolder scratch("sledge-link-preview");
+        const auto lib = scratch.dir.getChildFile("Profiles");
+        scratch.write("Profiles/Factory/a.nam", "alpha");
+        scratch.write("Profiles/Factory/b.nam", "bravo");
+        scratch.write("Copies/a.nam", "alpha");
+        scratch.write("Copies/deep/b.nam", "bravo");
+        scratch.write("Mixed/a.nam", "alpha");
+        scratch.write("Mixed/new.nam", "new");
+        scratch.write("Linked/x.nam", "x");
+        scratch.write("Linked/sub/y.nam", "y");
+        const auto empty = scratch.dir.getChildFile("Empty");
+        empty.createDirectory();
+        const auto linkedFolder = scratch.dir.getChildFile("Linked");
+        const ProfileLibrary library(lib, { linkedFolder });
+
+        const auto copies = library.previewLink(scratch.dir.getChildFile("Copies"));
+        expectEquals(copies.profiles, 2);
+        expectEquals(copies.added, 0);
+        expect(! copies.covered && ! copies.worthLinking(), "All copies: not worth linking");
+
+        const auto mixed = library.previewLink(scratch.dir.getChildFile("Mixed"));
+        expectEquals(mixed.profiles, 2);
+        expectEquals(mixed.added, 1);
+        expect(mixed.worthLinking(), "One new profile: worth linking");
+
+        const auto none = library.previewLink(empty);
+        expectEquals(none.profiles, 0);
+        expect(none.worthLinking(), "An empty folder can still be linked, to fill later");
+
+        expect(library.previewLink(linkedFolder).covered, "Already linked");
+        expect(library.previewLink(linkedFolder.getChildFile("sub")).covered, "Inside a linked folder");
+        expect(library.previewLink(lib.getChildFile("Factory")).covered, "Inside the library");
+        expect(! library.previewLink(lib).worthLinking(), "The library itself");
+
+        const auto outer = library.previewLink(scratch.dir);
+        expect(outer.worthLinking(), "A parent of everything still adds Mixed's new profile");
+        expectEquals(outer.added, 1, "Only Mixed/new.nam is new: the rest are copies or already linked");
+    }
+
     beginTest("Linked folders round-trip through settings, and read well in the menu");
     {
         ScratchFolder scratch("sledge-linked-settings");

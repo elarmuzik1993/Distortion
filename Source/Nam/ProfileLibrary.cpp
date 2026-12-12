@@ -274,6 +274,28 @@ std::vector<int> ProfileLibrary::copiesHiddenPerLinkedFolder() const
     return counts;
 }
 
+ProfileLibrary::LinkPreview ProfileLibrary::previewLink(const juce::File& folder) const
+{
+    LinkPreview preview;
+    auto withFolder = linked;
+    withFolder.add(folder);
+    const ProfileLibrary candidate(root, withFolder, cache);
+    const auto folders = candidate.effectiveLinkedFolders();
+    const int index = folders.indexOf(folder);
+    preview.covered = index < 0 || effectiveLinkedFolders().contains(folder);
+    if (preview.covered)
+        return preview;
+
+    const auto before = list().size();
+    const auto files = candidate.list();
+    for (const auto& file : files)
+        preview.profiles += candidate.sourceOf(file) == index ? 1 : 0;
+    const auto hidden = candidate.copiesHiddenPerLinkedFolder();
+    preview.profiles += (size_t) index < hidden.size() ? hidden[(size_t) index] : 0;
+    preview.added = juce::jmax(0, files.size() - before);
+    return preview;
+}
+
 bool ProfileLibrary::contains(const juce::File& file) const
 {
     return root != juce::File() && file.isAChildOf(root);

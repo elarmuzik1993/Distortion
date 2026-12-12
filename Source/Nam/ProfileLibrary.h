@@ -44,6 +44,20 @@ public:
     // when a folder lists nothing.
     std::vector<int> copiesHiddenPerLinkedFolder() const;
 
+    // What linking `folder` would change: how many profiles it holds and how many of
+    // them list() would gain. `covered` when it would add no folder at all (the
+    // library, inside it, or inside / equal to a folder already linked). A folder
+    // with profiles that adds none, or a covered one, is not worth linking; an
+    // empty folder still is (a download folder filled later). Reads the folders.
+    struct LinkPreview
+    {
+        int profiles = 0;
+        int added = 0;
+        bool covered = false;
+        bool worthLinking() const { return ! covered && (profiles == 0 || added > 0); }
+    };
+    LinkPreview previewLink(const juce::File& folder) const;
+
     // Where the cache keeps a linked profile with this fingerprint (invalid without a cache).
     juce::File cachedCopy(const juce::String& fingerprint) const;
     // Copies a profile from outside the library into the cache, once, so a session

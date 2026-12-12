@@ -1827,11 +1827,40 @@ void PluginEditor::importAndLoadProfiles(const juce::Array<juce::File>& files)
 
 void PluginEditor::linkProfileFolders(const juce::Array<juce::File>& folders)
 {
+    // A folder whose profiles are all already listed (a copy of the factory set,
+    // a download already imported) would only add an empty-looking submenu, so it
+    // is not linked; each one skipped is named. Folders are judged one after
+    // another, so two that hold the same profiles link only the first.
+    const auto root = audioProcessor.getProfileLibrary().getRoot();
     auto linked = audioProcessor.getLinkedProfileFolders();
+    juce::StringArray skipped;
     for (const auto& folder : folders)
-        linked.addIfNotAlreadyThere(folder);
-    writeSettingsAttribute("profileFolders", ProfileLibrary::formatFolderList(linked));
-    audioProcessor.setLinkedProfileFolders(linked);
+    {
+        const auto preview = ProfileLibrary(root, linked).previewLink(folder);
+        const auto name = ProfileLibrary::folderLabel(folder);
+        if (preview.worthLinking())
+            linked.add(folder);
+        else if (preview.covered)
+            skipped.add(name + " is already in Sledge.");
+        else
+            skipped.add(preview.profiles == 1 ? "The profile in " + name + " is already in Sledge."
+                                              : "All " + juce::String(preview.profiles) + " profiles in " + name
+                                                    + " are already in Sledge.");
+    }
+    if (linked != audioProcessor.getLinkedProfileFolders())
+    {
+        writeSettingsAttribute("profileFolders", ProfileLibrary::formatFolderList(linked));
+        audioProcessor.setLinkedProfileFolders(linked);
+    }
+    if (! skipped.isEmpty())
+        juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+                                         .withIconType(juce::MessageBoxIconType::InfoIcon)
+                                         .withTitle(skipped.size() == folders.size() ? "Nothing new to add"
+                                                                                     : "Some folders not added")
+                                         .withMessage(skipped.joinIntoString("\n"))
+                                         .withButton("OK")
+                                         .withAssociatedComponent(this),
+                                     nullptr);
 }
 
 void PluginEditor::unlinkProfileFolder(const juce::File& folder)
