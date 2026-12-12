@@ -16,9 +16,13 @@ class ProfileSearchContent : public juce::Component,
 {
 public:
     using OnAdd = std::function<void(const juce::Array<juce::File>&)>;
+    // Whether a found folder adds anything (ProfileLibrary::previewLink). Runs on the
+    // search thread. Folders it turns down are left out of the results and counted.
+    using WorthOffering = std::function<bool(const juce::File&)>;
 
-    ProfileSearchContent(ProfileLibrary::SearchOptions searchOptions, bool startWithIntro, OnAdd onAddFolders)
-        : options(std::move(searchOptions)), onAdd(std::move(onAddFolders))
+    ProfileSearchContent(ProfileLibrary::SearchOptions searchOptions, bool startWithIntro, OnAdd onAddFolders,
+                         WorthOffering worthOfferingFolder = nullptr)
+        : options(std::move(searchOptions)), onAdd(std::move(onAddFolders)), worthOffering(std::move(worthOfferingFolder))
     {
         for (auto* label : { &headline, &status })
         {
@@ -109,10 +113,20 @@ private:
         {
             results = ProfileLibrary::findProfileFolders(options, [this] { return threadShouldExit(); },
                                                          [this](int f, int p) { folders.store(f); profiles.store(p); });
+            // A folder whose profiles are all already in Sledge would only be refused
+            // on Add, so it is not offered.
+            for (int i = results.size(); --i >= 0 && worthOffering != nullptr && ! threadShouldExit();)
+                if (! worthOffering(results.getReference(i).folder))
+                {
+                    results.remove(i);
+                    ++alreadyThere;
+                }
             done.store(true, std::memory_order_release);
         }
         ProfileLibrary::SearchOptions options;
+        WorthOffering worthOffering;
         juce::Array<ProfileLibrary::FoundFolder> results;   // read once `done`
+        int alreadyThere = 0;                                // folders left out: nothing new in them
         std::atomic<int> folders { 0 }, profiles { 0 };
         std::atomic<bool> done { false };
     };
@@ -139,6 +153,8 @@ private:
         secondaryButton.setButtonText("Cancel");
         secondaryButton.onClick = [this] { search.signalThreadShouldExit(); };
         search.options = options;
+        search.worthOffering = worthOffering;
+        search.alreadyThere = 0;
         search.startThread();
         startTimer(100);
         resized();
@@ -160,15 +176,21 @@ private:
     void showResults(bool cancelled)
     {
         const auto& found = search.results;
-        headline.setText(found.isEmpty() ? (cancelled ? "Search cancelled" : "No profiles found")
+        const int alreadyThere = search.alreadyThere;
+        const juce::String skippedNote = alreadyThere == 0 ? juce::String()
+                                       : alreadyThere == 1 ? juce::String(" 1 folder whose profiles are all already in Sledge is not shown.")
+                                                           : " " + juce::String(alreadyThere)
+                                                                 + " folders whose profiles are all already in Sledge are not shown.";
+        headline.setText(found.isEmpty() ? (cancelled ? "Search cancelled"
+                                                      : alreadyThere > 0 ? "No new profiles found" : "No profiles found")
                                          : "Found " + juce::String(found.size())
                                                + (found.size() == 1 ? " folder" : " folders") + " with profiles",
                          juce::dontSendNotification);
         status.setText(found.isEmpty() ? "NAM profiles are captures of real amps and pedals. TONE3000 shares "
                                          "thousands of them for free: download a tone there, then drop its "
-                                         ".nam files on Sledge or load them from the PROFILE menu."
+                                         ".nam files on Sledge or load them from the PROFILE menu." + skippedNote
                                        : "Ticked folders are added to the PROFILE browser. Their profiles stay "
-                                         "where they are; new ones you put there show up too.",
+                                         "where they are; new ones you put there show up too." + skippedNote,
                        juce::dontSendNotification);
 
         for (const auto& f : found)
@@ -233,6 +255,7 @@ private:
 
     ProfileLibrary::SearchOptions options;
     OnAdd onAdd;
+    WorthOffering worthOffering;
     Search search;
     juce::Label headline, status;
     juce::Component rows;                         // before the viewport showing it, so it outlives it

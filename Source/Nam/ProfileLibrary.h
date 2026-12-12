@@ -76,6 +76,29 @@ public:
     // ("TONE3000 Library", not "Library").
     static juce::String folderLabel(const juce::File& folder);
 
+    // How a profile's name reads in the menu and on the card, from its file name
+    // and the folder it sits in: no extension, runs of spaces collapsed, and a
+    // leading repeat of the folder's name dropped ("Volume Max 50drive 50 tone" in
+    // "Von Werlhof XXX 808", whose file starts "Von Werlhof XXX808"), compared on
+    // letters and digits only. The file is never renamed, so the capture keeps its
+    // creator's name; this is display only.
+    static juce::String displayName(const juce::String& fileName, const juce::String& folderName = {});
+
+    // The PROFILE menu's nesting for profiles listed by path relative to one root
+    // (the library, or a linked folder), in list order: a folder node per
+    // directory, placed where its first profile falls so the menu keeps the
+    // arrows' order, and a profile node (`index` into `relativePaths`) labelled
+    // by displayName(). A folder holding nothing but one folder merges with it
+    // ("Factory / viciousaudio").
+    struct MenuNode
+    {
+        juce::String label;
+        int index = -1;                    // a profile: its index in relativePaths; a folder: -1
+        std::vector<MenuNode> children;    // a folder's contents
+        bool isFolder() const noexcept { return index < 0; }
+    };
+    static std::vector<MenuNode> menuTree(const juce::StringArray& relativePaths);
+
     // settings.xml keeps linked folders as absolute paths, one per line.
     static juce::Array<juce::File> parseFolderList(const juce::String& text);
     static juce::String formatFolderList(const juce::Array<juce::File>& folders);

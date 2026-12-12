@@ -208,7 +208,7 @@ int main(int argc, char* argv[])
                 "  --signal         feed a signal so the scope shows a waveform\n"
                 "  --shape <v>      set Shape (-100..100) before rendering\n"
                 "  --legacy         Legacy Filter mode, Low Pass at 800 Hz (the knob slot shows the filter)\n"
-                "  --profile <f>    load a NAM profile (copied into a scratch library)\n"
+                "  --profile <f>    load a NAM profile (copied into a scratch library, under its folder's name)\n"
                 "  --profile-card   show the profile browser's name card\n"
                 "  --engine-clip    with --profile: the CLIP / NAM switch on CLIP (profile parked)\n"
                 "  --settings       open the Settings panel\n"
@@ -355,9 +355,14 @@ int main(int argc, char* argv[])
     juce::File profileFile;
     if (profilePath.isNotEmpty())
     {
-        juce::String importError;
-        profileFile = proc.getProfileLibrary().import(
-            juce::File::getCurrentWorkingDirectory().getChildFile(profilePath), importError);
+        // Copied under its own folder's name, as the factory set and packs sit in a
+        // library, so the card and menu tidy its name as they would there.
+        const auto source = juce::File::getCurrentWorkingDirectory().getChildFile(profilePath);
+        const auto target = proc.getProfileLibrary().getRoot()
+                                .getChildFile(source.getParentDirectory().getFileName())
+                                .getChildFile(source.getFileName());
+        if (target.getParentDirectory().createDirectory().wasOk() && source.copyFileTo(target))
+            profileFile = target;
     }
 
     if (profilePath.isNotEmpty() && ! proc.loadProfileBlocking(profileFile))

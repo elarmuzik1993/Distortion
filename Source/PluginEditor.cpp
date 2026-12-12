@@ -1695,7 +1695,9 @@ void PluginEditor::showProfileMenu()
     juce::PopupMenu menu;
     if (loaded)
     {
-        menu.addSectionHeader("Profile: " + status.name);
+        const auto folder = status.loadedPath.isNotEmpty() ? juce::File(status.loadedPath).getParentDirectory().getFileName()
+                                                            : juce::String();
+        menu.addSectionHeader("Profile: " + ProfileLibrary::displayName(status.name, folder));
         menu.addSeparator();
     }
     else if (status.loading)
@@ -1740,28 +1742,73 @@ void PluginEditor::showProfileMenu()
     menu.addItem("Get more profiles at TONE3000 (free)...", [] { ProfileLibrary::openMoreProfilesPage(); });
 
     // The library, then each linked folder, in the order the arrows step through them.
+    // Each source nests by folder (ProfileLibrary::menuTree) with tidied names; a
+    // folder holding the playing profile is ticked, so it can be found.
     const auto files = library.list();
     const auto linkedFolders = library.effectiveLinkedFolders();
-    juce::PopupMenu libraryMenu;
-    juce::OwnedArray<juce::PopupMenu> folderMenus;
-    for (int i = 0; i < linkedFolders.size(); ++i)
-        folderMenus.add(new juce::PopupMenu());
+    struct Source
+    {
+        juce::Array<juce::File> files;
+        juce::StringArray paths;   // relative to the source's root
+    };
+    std::vector<Source> sources((size_t) linkedFolders.size() + 1);   // [0] the library, then each folder
     for (const auto& file : files)
     {
         const int source = library.sourceOf(file);
-        const auto label = (source >= 0 ? file.getRelativePathFrom(linkedFolders[source]).replaceCharacter('\\', '/')
-                                        : library.displayPath(file))
-                               .upToLastOccurrenceOf(".", false, false);
-        auto& target = source >= 0 ? *folderMenus[source] : libraryMenu;
-        target.addItem(label, true, file.getFullPathName() == status.path,
-                       [this, file]() { loadLibraryProfile(file, 0); });
+        const auto& base = source >= 0 ? linkedFolders[source] : library.getRoot();
+        auto& into = sources[(size_t) (source >= 0 ? source + 1 : 0)];
+        into.files.add(file);
+        into.paths.add(file.getRelativePathFrom(base).replaceCharacter('\\', '/'));
+    }
+    const auto current = status.path;
+    std::function<bool(juce::PopupMenu&, const std::vector<ProfileLibrary::MenuNode>&, const Source&)> addNodes =
+        [&](juce::PopupMenu& into, const std::vector<ProfileLibrary::MenuNode>& nodes, const Source& source)
+    {
+        bool holdsCurrent = false;
+        for (const auto& node : nodes)
+        {
+            if (node.isFolder())
+            {
+                juce::PopupMenu sub;
+                const bool ticked = addNodes(sub, node.children, source);
+                into.addSubMenu(node.label, sub, true, nullptr, ticked);
+                holdsCurrent = holdsCurrent || ticked;
+                continue;
+            }
+            const auto file = source.files[node.index];
+            const bool playing = file.getFullPathName() == current;
+            into.addItem(node.label, true, playing, [this, file]() { loadLibraryProfile(file, 0); });
+            holdsCurrent = holdsCurrent || playing;
+        }
+        return holdsCurrent;
+    };
+    // A source whose profiles all sit in one folder (the factory set) shows that
+    // folder as a header rather than one more submenu to open.
+    const auto fillSource = [&](juce::PopupMenu& into, const Source& source)
+    {
+        const auto tree = ProfileLibrary::menuTree(source.paths);
+        if (tree.size() == 1 && tree.front().isFolder())
+        {
+            into.addSectionHeader(tree.front().label);
+            addNodes(into, tree.front().children, source);
+        }
+        else
+            addNodes(into, tree, source);
+    };
+    juce::PopupMenu libraryMenu;
+    fillSource(libraryMenu, sources[0]);
+    juce::OwnedArray<juce::PopupMenu> folderMenus;
+    for (int i = 0; i < linkedFolders.size(); ++i)
+    {
+        folderMenus.add(new juce::PopupMenu());
+        fillSource(*folderMenus.getLast(), sources[(size_t) i + 1]);
     }
     if (libraryMenu.getNumItems() == 0)
     {
         libraryMenu.addItem("Empty: profiles you load are added here", false, false, nullptr);
         libraryMenu.addItem("Get profiles at TONE3000 (free)...", [] { ProfileLibrary::openMoreProfilesPage(); });
     }
-    menu.addSubMenu("Library", libraryMenu);
+    menu.addSubMenu("Library", libraryMenu, true, nullptr, sources[0].files.contains(juce::File(current)));
     // A folder whose profiles are all copies of ones listed above lists nothing;
     // say so instead of calling it empty. Counted only when a folder needs it.
     std::vector<int> hiddenCopies;
@@ -1790,7 +1837,8 @@ void PluginEditor::showProfileMenu()
         sub.addSeparator();
         sub.addItem("Show folder", folder.isDirectory(), false, [folder]() { folder.startAsProcess(); });
         sub.addItem("Remove from Sledge", [this, folder]() { unlinkProfileFolder(folder); });
-        menu.addSubMenu(ProfileLibrary::folderLabel(folder), sub);
+        menu.addSubMenu(ProfileLibrary::folderLabel(folder), sub, true, nullptr,
+                        sources[(size_t) i + 1].files.contains(juce::File(current)));
     }
 
     menu.addSeparator();
@@ -1911,12 +1959,16 @@ void PluginEditor::showProfileSearch(bool withIntro)
     }
     writeSettingsAttribute("profileSearchOffered", "1");   // the menu stops offering it
     juce::Component::SafePointer<PluginEditor> safe(this);
-    auto* content = new ProfileSearchContent(audioProcessor.getProfileLibrary().computerSearchOptions(), withIntro,
+    const auto library = audioProcessor.getProfileLibrary();
+    auto* content = new ProfileSearchContent(library.computerSearchOptions(), withIntro,
         [safe](const juce::Array<juce::File>& folders)
         {
             if (safe != nullptr)
                 safe->linkProfileFolders(folders);
-        });
+        },
+        // On the search thread, with its own copy of the library: offer only
+        // folders that would add a profile, as linking itself demands.
+        [library](const juce::File& folder) { return library.previewLink(folder).worthLinking(); });
     juce::DialogWindow::LaunchOptions opts;
     opts.content.setOwned(content);
     opts.dialogTitle = "Find NAM profiles";
@@ -2006,17 +2058,20 @@ void PluginEditor::showProfileCard(const juce::File& file, int direction, Profil
     else
     {
         const auto library = audioProcessor.getProfileLibrary();
-        content.name = file.getFileNameWithoutExtension();
+        const auto parent = file.getParentDirectory().getFileName();
+        content.name = ProfileLibrary::displayName(file.getFileName(), parent);
         // Callers that have just read the library pass the position; others look it up.
         if (position.index < 0)
             position = library.positionOf(file);
         if (position.index >= 0)
         {
             content.detail = juce::String(position.index + 1) + " / " + juce::String(position.count);
-            // Its folder: in the library, or a linked folder's label and the path there.
-            const auto folder = library.displayPath(file).upToLastOccurrenceOf("/", false, false);
-            if (folder.isNotEmpty())
-                content.detail = folder + "  |  " + content.detail;
+            // The folder it sits in (the menu's last step), not the whole path, which
+            // ran past the card ("Factory/viciousaudio/Von Werlhof XXX 808").
+            const auto path = library.displayPath(file);
+            if (path.containsChar('/'))
+                content.detail = path.upToLastOccurrenceOf("/", false, false).fromLastOccurrenceOf("/", false, false)
+                               + "  |  " + content.detail;
         }
     }
     profileCardFile = file;
