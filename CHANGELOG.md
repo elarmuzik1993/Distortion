@@ -13,7 +13,12 @@ Full development history, newest first.
 - **A fast LFO on Tone no longer clicks.** The Tone filter's cutoff used to jump once per audio block, and with Tone near the top the filter switched off and on as the LFO swept past 19.5 kHz, coming back with stale sound in its memory: loud clicks at fast rates. The cutoff now glides smoothly, and the filter never switches off. With the LFO off, the sound is unchanged.
 - **About a quarter to a third less CPU.** Sub Guard's crossover, which runs on every block even while Sub Guard is off, now processes its filter stages together instead of one after another. The sound is unchanged, bit for bit. Measured on an Apple Silicon Mac at 48 kHz: 3.3% → 2.2% of one core at drive 70, 4.4% → 3.3% for Bass Driver.
 
+- **Factory presets reset the graphic EQ.** Loading a preset used to keep whatever curve was drawn (or rolled by Randomize), so even **Default** could sound EQ'd. Every factory preset now loads with the EQ flat and switched on.
+- **New instances start on Tube Overdrive** instead of Brutal Fuzz, a gentler first sound at the default 20% Drive. The **Default** preset matches. Saved sessions and the other presets keep their clip type.
+
 **UI**
+- **Tooltips work, and are on to start.** The Settings switch never showed any; now hovering the main knobs and buttons says what they do. Turn it off in Settings once you know them.
+- **The window opens at 80%** instead of 70% on a fresh install. Your saved size is kept.
 - **New Monolit logo in the title bar**: the new outline MONOLIT mark, drawn a little larger and clear of the toolbar buttons.
 - **Clearer knob names: Distortion Amount is now Drive, Dist Mix is now Blend, and Wave Mix is now Harmonics.** Wave Mix never blended anything back in (it adds a second saturator), so it read like a third mix control. The new names also appear in your host's automation list, the LFO Target menu and the lock menu. Only the names changed: sessions, presets and automation are unaffected.
 - **"Anti-Alias" is now called "Smooth Tone".** The Settings switch never touched aliasing (the oversampler handles that); it moves the Tone filter after the waveshaper, so the filter also tames the harmonics the waveshaper adds. Only the label changed: sessions, presets and automation are unaffected, and it still defaults to off.

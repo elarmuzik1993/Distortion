@@ -15,7 +15,8 @@ Not installed yet? See [INSTALL.md](../INSTALL.md).
    starting points for low end, *Warm Tube* and *Vintage Tape* for gentle colour, *Hard
    Clip* and *EXTREME* for heavy sounds.
 3. **Turn Drive** (the big knob in the middle) until you like the grit. A fresh
-   instance starts at 20%, a light warmth; most of the grit is in the upper half.
+   instance starts on Tube Overdrive at 20%, a light warmth; most of the grit is in the
+   upper half.
 4. **Set Sub Guard** if the bass gets muddy: it keeps everything below its frequency clean.
 5. **Use Blend** to blend clean signal back in, and **Output Gain** to match the level.
 
@@ -195,8 +196,8 @@ An LA-2A-style compressor that evens out the level after the distortion.
   spots a one-sided signal.
 
 **Interface**
-- **Window Scale**: plugin size, 70% to 100%.
-- **Tooltips**: hover help on the controls.
+- **Window Scale**: plugin size, 70% to 100% (80% to start).
+- **Tooltips**: hover help on the controls (on to start; turn it off once you know them).
 - **Oscilloscope**: switch it off to fold the window down to a compact strip of controls.
 - **Overlay**: Off, XY Morph or Graphic EQ on the display.
 - **Stereo** and **Scope Length**: how the oscilloscope draws.

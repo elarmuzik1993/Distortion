@@ -15,6 +15,7 @@
 
 #include <JuceHeader.h>
 #include <vector>
+#include "GraphicEqCurve.h"
 
 namespace FactoryPresets
 {
@@ -47,7 +48,7 @@ namespace FactoryPresets
             { "legacyFilter",        0.0f },   // presets are Shape sounds
             { "shape",               0.0f },
             { "subGuardFreq",       60.0f },
-            { "clipType",            0.0f },
+            { "clipType",            1.0f },   // Tube Overdrive, as a fresh instance
             { "distMix",           100.0f },
             { "tone",            20000.0f },
             { "waveshaperClean",     0.0f },
@@ -188,6 +189,14 @@ namespace FactoryPresets
         };
 
         for (const auto& pv : baseline())        set(pv);
+        // The graphic EQ too: flat and on, so a drawn or randomized curve never
+        // carries into a preset (it used to: "Default" kept the last drawing). The
+        // 31 dots are "eqThird0".."eqThird30", as PluginProcessor::eqBandParamId
+        // names them (a test checks every one is reset).
+        set({ "eqEnabled", 1.0f });
+        for (int dot = 0; dot < DSPConstants::EQ_NUM_BANDS; ++dot)
+            if (auto* param = apvts.getParameter("eqThird" + juce::String(dot)))
+                param->setValueNotifyingHost(param->convertTo0to1(0.0f));
         for (const auto& pv : found->overrides)  set(pv);
         return true;
     }

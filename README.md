@@ -84,8 +84,8 @@ the drive (up to 200 Hz) that keeps your low end out of the distortion, parallel
 Blend (parallel distortion), and true bypass below 0.5% drive. The clip-type column also carries
 **EXTREME**, which pushes the drive a further 9 dB (and cracks the glass
 artwork), and **BOOST**, a clean lift and pre-emphasis in front of the drive.
-A new instance starts at 20% Drive, so it does something audible
-straight away.
+A new instance starts on Tube Overdrive at 20% Drive, so it does something
+audible, and gentle, straight away.
 
 **NAM profiles** — load your own `.nam` amp and pedal captures in
 place of the clip types. The **PROFILE** button's arrows step through your

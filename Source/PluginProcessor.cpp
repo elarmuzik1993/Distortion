@@ -4645,7 +4645,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
             "Diode Clipper",          // 5: Asymmetric diode clipping with grit
             "Decimator"               // 6: Extreme digital destruction
         },
-        0));
+        1));   // Default Tube Overdrive: the gentle first sound (Brutal Fuzz until v2.6)
 
     // LFO parameters
     params.push_back(std::make_unique<juce::AudioParameterFloat>(

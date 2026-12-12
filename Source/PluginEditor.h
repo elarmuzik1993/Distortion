@@ -952,8 +952,8 @@ struct SettingsState
 {
     bool oscilloscopeEnabled = true;
     bool oscilloscopeStereo = true;
-    bool tooltipsEnabled = false;
-    int windowScalePercent = 70;
+    bool tooltipsEnabled = true;
+    int windowScalePercent = 80;
     int oversamplingMode = 2; // 0=Off, 1=2x, 2=4x
     int scopeLength = 512;
     bool bugReportsEnabled = true;
@@ -990,8 +990,8 @@ struct SettingsState
         if (xml == nullptr) return;
         oscilloscopeEnabled = xml->getBoolAttribute("oscilloscope", true);
         oscilloscopeStereo = xml->getBoolAttribute("oscilloscopeStereo", true);
-        tooltipsEnabled = xml->getBoolAttribute("tooltips", false);
-        windowScalePercent = xml->getIntAttribute("windowScale", 70);
+        tooltipsEnabled = xml->getBoolAttribute("tooltips", true);
+        windowScalePercent = xml->getIntAttribute("windowScale", 80);
         oversamplingMode = xml->getIntAttribute("oversampling", 2);
         scopeLength = xml->getIntAttribute("scopeLength", 512);
         bugReportsEnabled = xml->getBoolAttribute("bugReports", true);
@@ -1258,6 +1258,8 @@ public:
         tooltipsToggle.setToggleState(state.tooltipsEnabled, juce::dontSendNotification);
         tooltipsToggle.onClick = [this]() {
             settingsState.tooltipsEnabled = tooltipsToggle.getToggleState();
+            if (onTooltipsChanged)
+                onTooltipsChanged(settingsState.tooltipsEnabled);
         };
 
         // Oscilloscope toggle
@@ -1624,6 +1626,7 @@ public:
     std::function<void(bool)> onScopeChannelModeChanged;
     std::function<void(int)>  onWindowScaleChanged;
     std::function<void(int)>  onScopeLengthChanged;
+    std::function<void(bool)> onTooltipsChanged;
 
 private:
     SettingsState& settingsState;
@@ -1695,6 +1698,7 @@ public:
         content->onScopeChannelModeChanged = [this](bool b) { if (onScopeChannelModeChanged) onScopeChannelModeChanged(b); };
         content->onWindowScaleChanged      = [this](int p)  { if (onWindowScaleChanged)      onWindowScaleChanged(p); };
         content->onScopeLengthChanged      = [this](int v)  { if (onScopeLengthChanged)      onScopeLengthChanged(v); };
+        content->onTooltipsChanged         = [this](bool b) { if (onTooltipsChanged)         onTooltipsChanged(b); };
 
         addAndMakeVisible(viewport);
         viewport.setViewedComponent(content.get(), false); // overlay owns content
@@ -1765,6 +1769,7 @@ public:
     std::function<void(bool)> onScopeChannelModeChanged;
     std::function<void(int)>  onWindowScaleChanged;
     std::function<void(int)>  onScopeLengthChanged;
+    std::function<void(bool)> onTooltipsChanged;
 
 private:
     // Declared before the viewport so it outlives it: ~Viewport detaches the
@@ -3298,6 +3303,9 @@ private:
 
     // Settings overlay
     std::unique_ptr<SettingsOverlay> settingsOverlay;
+    // Shows every component's tooltip while Settings > Tooltips is on (default on);
+    // JUCE shows none without one. Null while off.
+    std::unique_ptr<juce::TooltipWindow> tooltipWindow;
     // First-run consent notice (in-canvas; replaces the old native AlertWindow)
     std::unique_ptr<FirstRunNotice> firstRunNotice;
     GearButton settingsButton;
@@ -3316,6 +3324,7 @@ private:
     void applyScopeOverlayMode(int mode);       // 0=Off, 1=XY Morph, 2=Graphic EQ
     void updateScopeOverlays(float alpha);      // sync both overlays to mode + fold alpha
     void applyWindowScale(int scalePercent);
+    void applyTooltips(bool enabled);
     void rebuildScaledTextureIfNeeded();
     void advanceExtremeFade();
     void updateMonoIndicator();
