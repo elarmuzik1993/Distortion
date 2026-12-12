@@ -525,6 +525,36 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     addAndMakeVisible(mutateButton);
     mutateButton.setButtonText("Mutate");
     mutateButton.setTooltip("A small random step from the current sound");
+
+    // Tooltips for the main controls, shown while Settings > Tooltips is on (the
+    // default). Short: what the control does, not how it is built.
+    inputGainSlider.setTooltip("Input Gain: how hot the signal hits the drive");
+    distortionAmountSlider.setTooltip("Drive: how much distortion, from clean to full");
+    outputGainSlider.setTooltip("Output: the final level");
+    shapeSlider.setTooltip("Shape: Bark (mid push) to the left, Scoop (mid cut) to the right");
+    distMixSlider.setTooltip("Blend: the distorted signal against the clean one, inside the drive");
+    toneSlider.setTooltip("Tone: rolls off the top end");
+    subGuardSlider.setTooltip("Sub Guard: keeps the lows below this frequency clean (OFF at the left)");
+    waveshaperSlider.setTooltip("Harmonics: adds a second saturator for extra overtones");
+    clipTypeComboBox.setTooltip("Clip type: the character of the distortion (click to step, double-click for the list)");
+    extremeButton.setTooltip("EXTREME: pushes the drive a further 9 dB");
+    cleanBoostButton.setTooltip("BOOST: a clean, brighter lift in front of the drive");
+    profileButton.setTooltip("PROFILE: play a NAM amp or pedal capture; the arrows browse your profiles");
+    randomizeButton.setTooltip("Randomize: a new sound (right-click to lock controls)");
+    globalMixSlider.setTooltip("Mix: the whole effect against the dry signal");
+    presetSelector.setTooltip("Presets");
+    lfoRateSlider.setTooltip("LFO Rate (a note value with SYNC on)");
+    lfoDepthSlider.setTooltip("LFO Depth: how far the LFO moves its target");
+    lfoDestinationComboBox.setTooltip("LFO target: the control the LFO moves");
+    lfoBpmSyncButton.setTooltip("SYNC: lock the LFO to the host tempo");
+    lfoInvertButton.setTooltip("INV: flip the LFO upside down");
+    compPeakReductionSlider.setTooltip("Peak Reduction: how hard the compressor works");
+    compMakeupGainSlider.setTooltip("Makeup Gain: level after the compressor");
+    compRatioComboBox.setTooltip("Compress or Limit");
+    settingsButton.setTooltip("Settings");
+    scopeButton.setTooltip("Show or hide the oscilloscope");
+    xyButton.setTooltip("XY Morph: drag on the scope to morph the drive");
+    eqButton.setTooltip("Graphic EQ: draw a curve on the scope");
     mutateButton.onClick = [this]() { rollRandom(true); };
     mutateButton.setMouseCursor(juce::MouseCursor::PointingHandCursor);
     mutateButton.setColour(juce::TextButton::buttonColourId, juce::Colours::black);
@@ -744,6 +774,7 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     // Set window size AFTER all components are added so resized() can position them all
     setSize(672, 395);
     applyWindowScale(settingsState.windowScalePercent);
+    applyTooltips(settingsState.tooltipsEnabled);
 
     // Decide Shape vs the legacy filter now, so the first frame is right (no flicker).
     updateInputStageControls();
@@ -2469,6 +2500,9 @@ void PluginEditor::showSettingsOverlay()
     settingsOverlay->onWindowScaleChanged = [this](int scalePercent) {
         applyWindowScale(scalePercent);
     };
+    settingsOverlay->onTooltipsChanged = [this](bool enabled) {
+        applyTooltips(enabled);
+    };
     settingsOverlay->onScopeLengthChanged = [this](int length) {
         oscilloscope.setScopeLength(length);
     };
@@ -2480,6 +2514,17 @@ void PluginEditor::hideSettingsOverlay()
     startFoldAnimation(); // animate fold/unfold to match the current scope setting
     juce::Component::SafePointer<PluginEditor> safeThis (this);
     juce::MessageManager::callAsync ([safeThis] { if (safeThis != nullptr) safeThis->saveSettings(); });
+}
+
+void PluginEditor::applyTooltips(bool enabled)
+{
+    // A TooltipWindow owned by the editor shows the tooltips of every component
+    // inside it; without one JUCE shows none, which is what the setting used to
+    // do whatever it said.
+    if (enabled && tooltipWindow == nullptr)
+        tooltipWindow = std::make_unique<juce::TooltipWindow>(this, 700);
+    else if (! enabled)
+        tooltipWindow.reset();
 }
 
 void PluginEditor::applyWindowScale(int scalePercent)

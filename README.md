@@ -84,8 +84,8 @@ the drive (up to 200 Hz) that keeps your low end out of the distortion, parallel
 Blend (parallel distortion), and true bypass below 0.5% drive. The clip-type column also carries
 **EXTREME**, which pushes the drive a further 9 dB (and cracks the glass
 artwork), and **BOOST**, a clean lift and pre-emphasis in front of the drive.
-A new instance starts at 20% Drive, so it does something audible
-straight away.
+A new instance starts on Tube Overdrive at 20% Drive, so it does something
+audible, and gentle, straight away.
 
 **NAM profiles** — load your own `.nam` amp and pedal captures in
 place of the clip types. The **PROFILE** button's arrows step through your
@@ -141,8 +141,8 @@ program-dependent RMS tracking, 3:1 and 12:1 ratios, and 15% tube harmonics.
 
 **Signal integrity** — auto-gain compensation, harmonic density scaling to keep
 2–5 kHz from turning harsh, DC blocking, ISP soft clipping at −0.3 dBFS, a −0.5
-dBFS output ceiling as the last gain stage, a phase-coherent Linear Phase Dry
-path with no comb filtering at partial mix, and latency reported to the host for
+dBFS output ceiling as the last gain stage, a phase-aligned dry path with no comb
+filtering at partial mix (optional linear-phase oversampling), and latency reported to the host for
 PDC — re-imposed on the bypass path so toggling causes no timing jump.
 
 16 factory presets. 4500+ test assertions, and every build is validated with

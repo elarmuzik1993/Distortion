@@ -4,12 +4,12 @@
   "compiler": "gcc 15.2.0",
   "scenarios": {
     "bypass-48k-b64": 14879985,
-    "drive70-48k-b64-4x": 248220677,
-    "drive70-48k-b64-os-off": 59443897,
-    "feat-comp": 303402425,
-    "feat-eq": 329726177,
-    "feat-subguard100": 218699726,
-    "heavy-all-on": 377375965,
+    "drive70-48k-b64-4x": 257052545,
+    "drive70-48k-b64-os-off": 61652918,
+    "feat-comp": 311784826,
+    "feat-eq": 338558045,
+    "feat-subguard100": 227543572,
+    "heavy-all-on": 388834444,
     "preset-bass-driver": 286321972
   },
   "seconds": 1.0

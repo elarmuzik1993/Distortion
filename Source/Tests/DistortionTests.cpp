@@ -3293,6 +3293,62 @@ void FactoryPresetTests::runTest()
 
     beginTest("Factory presets leave the legacy input filter transparent");
     testPresetsLeaveLegacyFilterOff();
+
+    beginTest("Loading a factory preset flattens a drawn EQ and turns the EQ on");
+    testPresetsResetTheEq();
+
+    beginTest("The Default preset sounds like a fresh instance (Tube Overdrive)");
+    testDefaultPresetMatchesAFreshInstance();
+}
+
+void FactoryPresetTests::testPresetsResetTheEq()
+{
+    PluginProcessor processor;
+    auto& apvts = processor.parameters;
+    for (const auto& preset : FactoryPresets::all())
+    {
+        // A drawn curve (as Randomize or a user leaves it) and the EQ switched off.
+        for (int dot = 0; dot < DSPConstants::EQ_NUM_BANDS; ++dot)
+            if (auto* p = apvts.getParameter(PluginProcessor::eqBandParamId(dot)))
+                p->setValueNotifyingHost(p->convertTo0to1(dot % 2 == 0 ? -12.0f : 6.0f));
+        if (auto* p = apvts.getParameter("eqEnabled"))
+            p->setValueNotifyingHost(0.0f);
+
+        expect(FactoryPresets::apply(apvts, preset.name));
+        for (int dot = 0; dot < DSPConstants::EQ_NUM_BANDS; ++dot)
+        {
+            const auto* value = apvts.getRawParameterValue(PluginProcessor::eqBandParamId(dot));
+            expect(value != nullptr && std::abs(value->load()) < 1.0e-4f,
+                   juce::String(preset.name) + ": EQ dot " + juce::String(dot) + " not flat");
+        }
+        expect(apvts.getRawParameterValue("eqEnabled")->load() > 0.5f,
+               juce::String(preset.name) + ": EQ left off");
+    }
+}
+
+void FactoryPresetTests::testDefaultPresetMatchesAFreshInstance()
+{
+    PluginProcessor fresh;
+    PluginProcessor loaded;
+    // Move every parameter away from its default, then load Default.
+    for (auto* p : loaded.getParameters())
+        p->setValueNotifyingHost(p->getDefaultValue() < 0.5f ? 0.9f : 0.1f);
+    expect(FactoryPresets::apply(loaded.parameters, "Default"));
+
+    // Mono Input and Linear Phase describe the user's routing and quality setup,
+    // not the sound, so presets leave them alone on purpose.
+    const juce::StringArray notPreset { "monoInput", "linearPhaseDry" };
+    for (auto* p : fresh.getParameters())
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p);
+        if (ranged == nullptr || notPreset.contains(ranged->getParameterID()))
+            continue;
+        auto* other = loaded.parameters.getParameter(ranged->getParameterID());
+        expect(other != nullptr && std::abs(other->getValue() - ranged->getValue()) < 1.0e-4f,
+               "Default preset differs from a fresh instance at " + ranged->getParameterID());
+    }
+    expectEquals((int) fresh.parameters.getRawParameterValue("clipType")->load(), 1,
+                 "A fresh instance starts on Tube Overdrive");
 }
 
 void FactoryPresetTests::testBankSize()
@@ -5898,6 +5954,9 @@ void ProcessBlockDecompTest::runTest()
         // 10%: the clip is fully wet there (it fades in from the dry signal at 0.5%), so
         // its seeded noise reaches the output.
         TestUtilities::setParameter(p.parameters, "distortionAmount", 10.0f);
+        // Brutal Fuzz, pinned: the clip type with analog noise, which the seed checks
+        // below need. It was the default until v2.6 made Tube the default.
+        TestUtilities::setParameter(p.parameters, "clipType",          0.0f);
         TestUtilities::setParameter(p.parameters, "compEnabled",       1.0f);
         TestUtilities::setParameter(p.parameters, "subGuardFreq",      0.4f);
         TestUtilities::setParameter(p.parameters, "lfoEnabled",        1.0f);

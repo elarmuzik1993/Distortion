@@ -384,6 +384,8 @@ private:
     void testParamIdsExist();
     void testPresetsProduceFiniteOutput();
     void testPresetsLeaveLegacyFilterOff();
+    void testPresetsResetTheEq();
+    void testDefaultPresetMatchesAFreshInstance();
 };
 
 //==============================================================================

@@ -4645,7 +4645,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
             "Diode Clipper",          // 5: Asymmetric diode clipping with grit
             "Decimator"               // 6: Extreme digital destruction
         },
-        0));
+        1));   // Default Tube Overdrive: the gentle first sound (Brutal Fuzz until v2.6)
 
     // LFO parameters
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -4766,7 +4766,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{ "linearPhaseDry", 1 },
-        "Linear Phase Dry",
+        "Linear Phase",   // ID unchanged; the name was "Linear Phase Dry", but it changes both paths
         false));  // Default OFF — preserves existing IIR character and sessions
 
     // Mono Input. A single-input instrument (a bass or guitar on interface input 1)
