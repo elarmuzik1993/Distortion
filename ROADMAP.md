@@ -156,8 +156,7 @@ because reviewers compare plugins side by side, and aliasing is what they hear f
       auto-gain off; drive 0.4 to 0.5% may click; `DriveTaper::voicing()` unused.
 
 **Exit**: each change shows its gain in `docs/MEASUREMENTS.md`; CPU cost stays within the
-bench baseline. **Blocked until the bench harness lands** (see Ongoing): without its baseline
-the CPU half of this exit cannot be checked.
+bench baseline (`bench/instructions-baseline.json`, see Ongoing).
 
 ## v2.9 — Compare & Mix (Planned)
 
@@ -244,7 +243,7 @@ blended already alias less.
       zipper on Shape; transport retrigger lands on the bar.
 
 **Exit**: owner approves all three by ear; CPU at the pad's centre (four clippers) stays within the
-bench baseline plus an agreed margin (needs the bench harness); the interface gains no new panel.
+bench baseline plus an agreed margin; the interface gains no new panel.
 
 ## v2.11 — Curated NAM profiles, out of prototype (Planned)
 
@@ -321,10 +320,10 @@ and `RELEASE_CHECKLIST.md` passing in full.
 
 ## Ongoing (not tied to a version)
 
-- **Bench harness**: land `feat/bench-harness` from the owner's Mac (`DistortionBench`, A/B
-  script, Linux instruction-count CI gate), then commit its first `bench-instructions`
-  artifact as `bench/instructions-baseline.json`. **Blocks the CPU checks of v2.8 and v2.10**,
-  and it exists only on the owner's Mac until pushed.
+- **Bench harness**: `DistortionBench`, the A/B script and the Linux instruction-count gate
+  are on `main` with a baseline (`bench/instructions-baseline.json`, gcc 15.2.0 x86_64, from
+  2026-12-12). A PR that changes the cost commits its run's `bench-instructions` artifact as
+  the new baseline and says why; a runner compiler bump makes the gate report until refreshed.
 - **Bug-report backend**: weekly health workflow; watch Discord alerts.
 - **JUCE** stays 7.0.12 with `cmake/PatchJuce.cmake` (GPL v3; JUCE 8's terms differ).
 
