@@ -14,6 +14,7 @@
 - NAM: 28 factory captures (CC BY) seeded into `<library>/Factory`; with nothing chosen, NAM plays
   the default (Von Werlhof XXX808). Linked folders. `ROADMAP.md`. Verify passes 2026-12-12 (8141).
 - Defaults reviewed 2026-12-12 (owner): Tube Overdrive, window 80%, tooltips on; presets reset the EQ.
+  `linearPhaseDry` is shown as "Linear Phase" (ID unchanged); Smooth Tone needs Harmonics up.
 - Bench: `DistortionBench`; Linux CI gates instructions at +3% over `bench/instructions-baseline.json`.
 
 ## Next
