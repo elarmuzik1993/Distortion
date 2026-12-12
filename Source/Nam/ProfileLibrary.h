@@ -157,9 +157,12 @@ public:
 
     // What the CLIP / NAM switch loads when it goes to NAM with nothing loaded:
     // the profile this instance last cleared, else the last one chosen in an
-    // editor (settings' lastProfile), whichever is first an existing file. An
-    // invalid File when neither is, and the switch opens the profile menu instead.
-    static juce::File profileToResume(const juce::String& lastCleared, const juce::String& lastChosen);
+    // editor (settings' lastProfile), else `fallback` (the default factory
+    // profile, so a fresh install plays something), whichever is first an
+    // existing file. An invalid File when none is, and the switch opens the
+    // profile menu instead.
+    static juce::File profileToResume(const juce::String& lastCleared, const juce::String& lastChosen,
+                                      const juce::File& fallback = {});
 
     // Identifies a profile's content independently of where it lives: its size
     // and a 64-bit FNV-1a hash of its bytes, "<size>-<hash>". Empty if unreadable.
@@ -172,6 +175,17 @@ public:
 
     // Name of the library folder the factory profiles are copied into.
     static constexpr const char* factoryFolderName = "Factory";
+
+    // The factory profile NAM plays when no profile was ever chosen, relative to
+    // the factory folder (Resources/Profiles in the source tree). The 808-style
+    // drive suits the audience. A test fails if it stops shipping. The double
+    // space is in the capture's own file name.
+    static constexpr const char* defaultFactoryProfile =
+        "viciousaudio/Von Werlhof XXX 808/Von Werlhof XXX808  Volume Max 50drive 50 tone.nam";
+
+    // <root>/Factory/<defaultFactoryProfile>. May not exist: never seeded, or the
+    // user deleted it.
+    juce::File defaultProfile() const;
 
     // Copies every .nam under `source` into <root>/Factory, keeping subfolders, and
     // records each one in <root>/.factory-seeded. A file recorded there is never

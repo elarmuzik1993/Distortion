@@ -368,7 +368,8 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     profileNextButton.onClick = [this]() { stepProfile(1); };
     // CLIP / NAM: flips which engine plays. With nothing loaded, NAM brings back
     // the last profile (the one last cleared here, else the last one chosen in an
-    // editor); with neither on disk, it opens the profile menu.
+    // editor), else the default factory profile; with none on disk, it opens the
+    // profile menu.
     addAndMakeVisible(profileEngineSwitch);
     profileEngineSwitch.onClick = [this]()
     {
@@ -378,7 +379,8 @@ PluginEditor::PluginEditor(PluginProcessor& p)
             juce::String lastChosen;
             if (auto xml = juce::parseXML(getSettingsFile()))
                 lastChosen = xml->getStringAttribute("lastProfile");
-            const auto resume = ProfileLibrary::profileToResume(audioProcessor.getLastClearedProfile(), lastChosen);
+            const auto resume = ProfileLibrary::profileToResume(audioProcessor.getLastClearedProfile(), lastChosen,
+                                                                audioProcessor.getProfileLibrary().defaultProfile());
             if (resume.existsAsFile())
                 loadLibraryProfile(resume, 0);
             else

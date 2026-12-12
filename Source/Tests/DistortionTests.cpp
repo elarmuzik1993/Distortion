@@ -9841,6 +9841,33 @@ void ProfileLibraryTests::runTest()
         expect(ProfileLibrary::profileToResume(gone, "relative.nam") == juce::File(),
                "Neither on disk: none, so the switch opens the menu");
         expect(ProfileLibrary::profileToResume({}, {}) == juce::File(), "Nothing known: none");
+
+        const auto fallback = scratch.write("default.nam", "d");
+        expect(ProfileLibrary::profileToResume({}, {}, fallback) == fallback,
+               "Nothing ever chosen: the default factory profile");
+        expect(ProfileLibrary::profileToResume(gone, chosen.getFullPathName(), fallback) == chosen,
+               "The last chosen one still wins over the default");
+        expect(ProfileLibrary::profileToResume(cleared.getFullPathName(), {}, fallback) == cleared,
+               "The cleared one still wins over the default");
+        expect(ProfileLibrary::profileToResume(gone, {}, scratch.dir.getChildFile("deleted.nam")) == juce::File(),
+               "A deleted default: none, so the switch opens the menu");
+    }
+
+    beginTest("The default factory profile ships, loads, and sits in the seeded Factory folder");
+    {
+        const juce::File shippedRoot(DISTORTION_FACTORY_PROFILES_DIR);
+        const auto shipped = shippedRoot.getChildFile(ProfileLibrary::defaultFactoryProfile);
+        expect(shipped.existsAsFile(), "Resources/Profiles holds the default: " + shipped.getFullPathName());
+        juce::String error;
+        expect(NamProfile::check(shipped, error), error);
+
+        ScratchFolder scratch("sledge-default");
+        const ProfileLibrary library(scratch.dir.getChildFile("Profiles"));
+        expect(! library.defaultProfile().existsAsFile(), "Not seeded yet: no default on disk");
+        library.seedFactory(shippedRoot);
+        expect(library.defaultProfile().existsAsFile(), "Seeding puts the default where defaultProfile() looks");
+        expect(library.contains(library.defaultProfile()), "The default is a library profile, so the arrows step from it");
+        expect(ProfileLibrary(juce::File()).defaultProfile() == juce::File(), "No root: none");
     }
 
     beginTest("Randomize picks another library profile, uniformly, never the current one");

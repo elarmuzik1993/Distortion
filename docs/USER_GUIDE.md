@@ -93,7 +93,8 @@ are free to download online.
   or in the library and in a linked folder) is listed once, so the arrows and Randomize never
   play it twice.
 - **Switch engines**: the **CLIP / NAM** switch flips between the clip types and the loaded
-  profile without reloading. With nothing loaded, NAM brings back your last profile.
+  profile without reloading. With nothing loaded, NAM brings back your last profile, or the
+  first time, the factory **Von Werlhof XXX808** (an 808-style drive).
 - **Remove**: PROFILE → **Clear profile**. **Show library folder** opens the folder in your
   file browser.
 - Drive sets how hard the capture is driven, and EXTREME pushes it further.

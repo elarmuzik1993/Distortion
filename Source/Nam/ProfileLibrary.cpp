@@ -431,12 +431,19 @@ bool ProfileLibrary::mayHoldProfiles(const juce::String& path)
     return item.isDirectory() || item.hasFileExtension("nam");
 }
 
-juce::File ProfileLibrary::profileToResume(const juce::String& lastCleared, const juce::String& lastChosen)
+juce::File ProfileLibrary::profileToResume(const juce::String& lastCleared, const juce::String& lastChosen,
+                                           const juce::File& fallback)
 {
     for (const auto& path : { lastCleared, lastChosen })
         if (juce::File::isAbsolutePath(path) && juce::File(path).existsAsFile())
             return juce::File(path);
-    return {};
+    return fallback.existsAsFile() ? fallback : juce::File();
+}
+
+juce::File ProfileLibrary::defaultProfile() const
+{
+    return root == juce::File() ? juce::File()
+                                : root.getChildFile(factoryFolderName).getChildFile(defaultFactoryProfile);
 }
 
 juce::String ProfileLibrary::fingerprint(const juce::File& file)
