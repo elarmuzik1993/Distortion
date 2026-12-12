@@ -413,8 +413,9 @@ public:
     RandomizeHistory& getRandomizeHistory() noexcept { return randomizeHistory; }
 
     // The profile a new instance starts with: the last one chosen in an editor,
-    // read from settings.xml (lastProfile, unless Settings > Recall Profile is
-    // off) by plugin and standalone builds only. It loads at the first
+    // read from settings.xml (lastProfile), or on a fresh install the default
+    // factory profile; none while Settings > Recall Profile is off. Plugin and
+    // standalone builds only (ProfileLibrary::startupProfile). It loads at the first
     // prepareToPlay, and only if no session was restored and nothing was loaded
     // or cleared before then, so a saved project always decides for itself.
     void setStartupProfile(const juce::File& file) { startupProfile = file; }

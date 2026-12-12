@@ -1322,7 +1322,8 @@ public:
         legacyFilterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
             apvts, "legacyFilter", legacyFilterToggle);
 
-        // Recall Profile: new instances start with the last profile chosen.
+        // Recall Profile: new instances start with the last profile chosen (the
+        // default factory profile until one is). Off: they start on CLIP.
         addAndMakeVisible(recallProfileToggle);
         recallProfileToggle.setButtonText("");
         recallProfileToggle.setLookAndFeel(&pillLnf);
