@@ -615,6 +615,90 @@ juce::String ProfileLibrary::displayPath(const juce::File& file) const
     return file.getFileName();
 }
 
+juce::String ProfileLibrary::displayName(const juce::String& fileName, const juce::String& folderName)
+{
+    auto name = fileName.endsWithIgnoreCase(".nam") ? fileName.dropLastCharacters(4) : fileName;
+    juce::StringArray words;
+    words.addTokens(name, " \t", "");
+    words.removeEmptyStrings();
+    name = words.joinIntoString(" ");
+
+    // Drop the folder's name when the file repeats it, matching letters and digits
+    // only ("Von Werlhof XXX 808" matches "Von Werlhof XXX808 ..."), and only up
+    // to a word boundary, so "Cali" never clips "California".
+    juce::String key;
+    for (auto c : folderName.toLowerCase())
+        if (juce::CharacterFunctions::isLetterOrDigit(c))
+            key << juce::String::charToString(c);
+    if (key.length() < 3)
+        return name;
+    const auto lower = name.toLowerCase();
+    int matched = 0, at = 0;
+    for (; at < lower.length() && matched < key.length(); ++at)
+    {
+        const auto c = lower[at];
+        if (! juce::CharacterFunctions::isLetterOrDigit(c))
+            continue;
+        if (c != key[matched])
+            return name;
+        ++matched;
+    }
+    if (matched < key.length() || (at < name.length() && juce::CharacterFunctions::isLetterOrDigit(name[at])))
+        return name;
+    const auto rest = name.substring(at).trimCharactersAtStart(" -_.:|");
+    for (auto c : rest)
+        if (juce::CharacterFunctions::isLetterOrDigit(c))
+            return rest;
+    return name;
+}
+
+std::vector<ProfileLibrary::MenuNode> ProfileLibrary::menuTree(const juce::StringArray& relativePaths)
+{
+    std::vector<MenuNode> top;
+    for (int i = 0; i < relativePaths.size(); ++i)
+    {
+        juce::StringArray parts;
+        parts.addTokens(relativePaths[i].replaceCharacter('\\', '/'), "/", "");
+        parts.removeEmptyStrings();
+        if (parts.isEmpty())
+            continue;
+
+        auto* level = &top;
+        for (int d = 0; d < parts.size() - 1; ++d)
+        {
+            auto folder = std::find_if(level->begin(), level->end(),
+                                       [&](const MenuNode& n) { return n.isFolder() && n.label == parts[d]; });
+            if (folder == level->end())
+            {
+                level->push_back({ parts[d], -1, {} });
+                folder = level->end() - 1;
+            }
+            level = &folder->children;
+        }
+        level->push_back({ displayName(parts[parts.size() - 1], parts.size() > 1 ? parts[parts.size() - 2] : juce::String()),
+                           i, {} });
+    }
+
+    // A folder that holds only one folder reads as one step: "Factory / viciousaudio".
+    std::function<void(std::vector<MenuNode>&)> merge = [&](std::vector<MenuNode>& nodes)
+    {
+        for (auto& node : nodes)
+        {
+            if (! node.isFolder())
+                continue;
+            while (node.children.size() == 1 && node.children.front().isFolder())
+            {
+                auto only = std::move(node.children.front());
+                node.label << " / " << only.label;
+                node.children = std::move(only.children);
+            }
+            merge(node.children);
+        }
+    };
+    merge(top);
+    return top;
+}
+
 juce::Array<juce::File> ProfileLibrary::parseFolderList(const juce::String& text)
 {
     juce::Array<juce::File> folders;

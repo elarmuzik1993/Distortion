@@ -10133,6 +10133,53 @@ void ProfileLibraryTests::runTest()
         expectEquals(fromSource, 0, "Source lists nothing, which the menu now explains");
     }
 
+    beginTest("Profile names read tidily: no extension, single spaces, no repeat of the folder's name");
+    {
+        expectEquals(ProfileLibrary::displayName("Von Werlhof XXX808  Volume Max 50drive 50 tone.nam", "Von Werlhof XXX 808"),
+                     juce::String("Volume Max 50drive 50 tone"), "Folder name repeated (spaces differ): dropped");
+        expectEquals(ProfileLibrary::displayName("Cali High Gain.nam", "viciousaudio"), juce::String("Cali High Gain"));
+        expectEquals(ProfileLibrary::displayName("California Crunch.nam", "Cali"), juce::String("California Crunch"),
+                     "Only up to a word boundary");
+        expectEquals(ProfileLibrary::displayName("BV150H Channel 2  Bass 2.nam", "Crate Blue Voodoo 150"),
+                     juce::String("BV150H Channel 2 Bass 2"), "No repeat: kept, spaces collapsed");
+        expectEquals(ProfileLibrary::displayName("AC - Clean.nam", "AC"), juce::String("AC - Clean"),
+                     "A folder name under 3 letters or digits is never stripped");
+        expectEquals(ProfileLibrary::displayName("Mesa Mk3 - Crunch.nam", "Mesa Mk3"), juce::String("Crunch"),
+                     "Separator after the repeat trimmed");
+        expectEquals(ProfileLibrary::displayName("Mesa Mk3.nam", "Mesa Mk3"), juce::String("Mesa Mk3"),
+                     "Nothing left after the repeat: the whole name");
+        expectEquals(ProfileLibrary::displayName("Lead", {}), juce::String("Lead"), "No extension, no folder");
+    }
+
+    beginTest("The PROFILE menu nests by folder, keeps the arrows' order and merges single-folder steps");
+    {
+        const juce::StringArray paths { "Factory/viciousaudio/5150HighGainGreen.nam",
+                                        "Factory/viciousaudio/Crate Blue Voodoo 150/BV150H Ch 2.nam",
+                                        "Factory/viciousaudio/Crate Blue Voodoo 150/BV150H Ch 3.nam",
+                                        "Factory/viciousaudio/Mesa Mk3 HiGain.nam",
+                                        "Factory/viciousaudio/Von Werlhof XXX 808/Von Werlhof XXX808  Volume Max 25drive 45 tone.nam" };
+        const auto tree = ProfileLibrary::menuTree(paths);
+        expectEquals((int) tree.size(), 1, "One top folder");
+        expect(tree[0].isFolder(), "It is a folder");
+        expectEquals(tree[0].label, juce::String("Factory / viciousaudio"), "A folder of one folder merges");
+        const auto& inside = tree[0].children;
+        expectEquals((int) inside.size(), 4, "5150, Crate folder, Mesa, Von Werlhof folder");
+        expectEquals(inside[0].label, juce::String("5150HighGainGreen"));
+        expectEquals(inside[0].index, 0);
+        expect(inside[1].isFolder() && inside[1].label == "Crate Blue Voodoo 150", "Crate folder where its first profile falls");
+        expectEquals((int) inside[1].children.size(), 2);
+        expectEquals(inside[1].children[1].index, 2, "Indices point back into the paths");
+        expectEquals(inside[2].label, juce::String("Mesa Mk3 HiGain"));
+        expectEquals(inside[3].children[0].label, juce::String("Volume Max 25drive 45 tone"), "Names tidied");
+
+        const auto mixed = ProfileLibrary::menuTree({ "mine.nam", "Factory/a/x.nam", "Factory/b/y.nam" });
+        expectEquals((int) mixed.size(), 2, "A loose profile, then the Factory folder");
+        expect(! mixed[0].isFolder() && mixed[0].label == "mine", "Loose profile first, as listed");
+        expectEquals(mixed[1].label, juce::String("Factory"), "Two subfolders: not merged");
+        expectEquals((int) mixed[1].children.size(), 2);
+        expect(ProfileLibrary::menuTree({}).empty(), "Nothing listed: an empty tree");
+    }
+
     beginTest("Linking a folder that adds no profile is refused; new, mixed and empty folders link");
     {
         ScratchFolder scratch("sledge-link-preview");
