@@ -55,7 +55,7 @@ regenerates the goldens and says why.
 
 ## v2.6 — Gentle Drive (In progress)
 
-Ship what is on `main` under *Unreleased* in `CHANGELOG.md`.
+Ship what is on `main` under *v2.6* in `CHANGELOG.md`.
 
 **Already merged**
 - Gentle drive: per-clip dB taper, 0.5-10% fade-in, knob-following Tube / Diode / Bit Crusher
@@ -65,6 +65,8 @@ Ship what is on `main` under *Unreleased* in `CHANGELOG.md`.
 - Randomize on NAM profiles, back / forward history, Mutate, EQ shapes (#108).
 - Knobs renamed Drive / Blend / Harmonics; Smooth Tone label; Standalone icon; outline logo (#113).
 - Bug reports fit the server, survive a crash and show their result (#110).
+- macOS `.pkg` with no Terminal step, sealed bundles (#120); 28 factory NAM profiles and linked
+  profile folders (#123); release defaults: Tube, 80% window, tooltips, presets reset the EQ (#124).
 
 **Left before the tag**
 - [ ] Owner: hear a fast LFO on Tone (Tone near the top, Sub Guard on).
@@ -73,14 +75,14 @@ Ship what is on `main` under *Unreleased* in `CHANGELOG.md`.
 - [ ] Owner, in a host: Report a Bug (Send off until text) and Randomize (back / forward,
       Mutate; should loading a preset reset the history?).
 - [ ] Backend health run (due 2026-12-07); delete the `setup-test` rows.
-- [ ] Restore or rewrite `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md`: `AGENTS.md` names
-      them as the release gate, but neither is tracked in git. The DAW list names FL Studio,
-      Ableton Live and Logic first (the audience's hosts).
-- [ ] Release host pass on all three platforms, FL Studio included.
-- [ ] Owner, Mac: install a `.pkg` once (dev CI runs upload none; build one with
-      `installer/macos/build_pkg.sh`): it ends on the "installed" page, Logic lists the AU.
-      v2.5.0's `.pkg` has unsealed bundles: link no Mac download before v2.6.
-- [ ] Version bump, CHANGELOG section, tag `v2.6.0`.
+- [x] `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md` tracked again (FL Studio, Ableton
+      Live and Logic first, the audience's hosts).
+- [ ] Release host pass on all three platforms, FL Studio included (`docs/DAW_QA_matrix.md`).
+- [ ] Owner, Mac: Logic lists the AU after a `.pkg` install (installed once 2026-12-11:
+      REAPER VST3 and GarageBand AU worked). v2.5.0's `.pkg` has unsealed bundles: link no Mac
+      download before v2.6.
+- [x] Version bumped to 2.6.0, CHANGELOG section written.
+- [ ] Tag `v2.6.0` once every box above is ticked or waived by the owner.
 
 **Exit**: `RELEASE_CHECKLIST.md` passes; all three CI builds green on the tagged commit;
 release assets attached.

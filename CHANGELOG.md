@@ -4,7 +4,7 @@ Full development history, newest first.
 
 ---
 
-## Unreleased
+## v2.6 — Gentle Drive, Mutate & Factory NAM Profiles
 
 **Audio**
 - **Drive (formerly Distortion Amount) now builds up gently.** The knob used to jump straight into full distortion the moment it left zero and then change surprisingly little; Tube stayed at the same grit whatever the knob said, and Bit Crusher got cleaner as you turned it up. Now the bottom of the knob is clean, the first 10% fades the distortion in without a jump (Auto-Gain on or off), and from there it builds up steadily to the same maximum as before, reacting more to how hard you play. Tube warms up with the knob instead of starting gritty, Diode no longer crackles on quiet signals, and Bit Crusher crushes harder as you turn it. **Existing sessions and the factory presets keep the drive they had**: their knob moves to the position that sounds as driven as before. Tube and Diode can sound a little different at low settings. **Bit Crusher sessions sound less crushed** unless the knob was at the top: its bit depth now follows the knob, so an old 50% keeps its drive but gets about 2 more bits, and lower settings more (an old 20% about 4.6 more); raise the knob for more crush. EXTREME is unchanged. Host automation of Drive in older projects plays through the new range, so it starts cleaner at the same values.
@@ -12,7 +12,6 @@ Full development history, newest first.
 - **Decimator no longer hollows out the low end or the mix.** Its output was upside down relative to the input. On its own that is inaudible, but anything that blends it with the clean signal cancelled instead of adding: with Sub Guard on (the default), a bass note at the Sub Guard frequency lost its fundamental almost entirely (up to 70 dB down) and notes around it lost level; at Mix 50% the whole signal fell by 14–17 dB; and lowering Blend (formerly Dist Mix) made it more distorted instead of less. All three now behave as they do on the other clip types. **Sessions using Decimator with Sub Guard on, or with either Mix below 100%, sound fuller and louder in the bass**, including the EXTREME preset.
 - **A fast LFO on Tone no longer clicks.** The Tone filter's cutoff used to jump once per audio block, and with Tone near the top the filter switched off and on as the LFO swept past 19.5 kHz, coming back with stale sound in its memory: loud clicks at fast rates. The cutoff now glides smoothly, and the filter never switches off. With the LFO off, the sound is unchanged.
 - **About a quarter to a third less CPU.** Sub Guard's crossover, which runs on every block even while Sub Guard is off, now processes its filter stages together instead of one after another. The sound is unchanged, bit for bit. Measured on an Apple Silicon Mac at 48 kHz: 3.3% → 2.2% of one core at drive 70, 4.4% → 3.3% for Bass Driver.
-
 - **Factory presets reset the graphic EQ.** Loading a preset used to keep whatever curve was drawn (or rolled by Randomize), so even **Default** could sound EQ'd. Every factory preset now loads with the EQ flat and switched on.
 - **New instances start on Tube Overdrive** instead of Brutal Fuzz, a gentler first sound at the default 20% Drive. The **Default** preset matches. Saved sessions and the other presets keep their clip type.
 
