@@ -11,19 +11,19 @@
   bundles. A local arm64 `.pkg` passed every CI payload check 2026-12-11; never installed yet.
 - Website: `docs/WEBSITE_DOWNLOAD.md` (latest-release link snippet, Mac copy, a `curl` install
   with no prompt). Only Developer ID + notarization removes the prompt for the download button.
-- NAM: 28 factory captures (CC BY) seeded into `<library>/Factory`, linked folders. `ROADMAP.md`.
-- `verify.sh` passes 2026-12-11 (macOS, 7519 assertions).
+- NAM: 28 factory captures (CC BY), linked folders. `ROADMAP.md`. Verify passes 2026-12-12 (7519).
 
 ## Next
-1. Owner, Mac: install a `.pkg` once (`build_pkg.sh` on sealed Release bundles; dev CI runs
-   upload none): it ends on the "installed" page and Logic lists the AU.
+1. Owner, Mac: install a `.pkg` once (`build_pkg.sh`, sealed bundles); Logic lists the AU.
 2. Owner, in a host: the PROFILE menu (search offer, TONE3000 link, Add profile folder, Remove
    from Sledge), the search window, dropping a renamed copy, factory seeding.
 3. v2.6 release (ROADMAP v2.6 checklist): hear a fast Tone LFO, decide MIX -> Dry/Wet and Bit
    Crusher's migrated steps, try Report a Bug and Randomize in a host; backend health run;
    restore `RELEASE_CHECKLIST.md` / `docs/DAW_QA_matrix.md` (untracked); bump and tag.
 4. After the v2.6 tag: put the website's Mac button live; no Mac link to v2.5.0.
-5. v2.7 XXX mode: brainstorm into `docs/plans/`. Owner, Mac: land local `feat/bench-harness`.
+5. Bench gate (reports only until then): commit Linux CI's `bench-instructions` artifact as
+   `bench/instructions-baseline.json`.
+6. v2.7 XXX mode: brainstorm into `docs/plans/`.
 
 ## Decisions
 - Audience (owner): bedroom trap / experimental producers; saturation, not an amp sim. Only
