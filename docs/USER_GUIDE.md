@@ -91,7 +91,7 @@ are free to download online.
 - **Browse**: the small arrows on the ends of the PROFILE button step through your library.
   A card shows the name of each profile as it loads. The same profile in two places (renamed,
   or in the library and in a linked folder) is listed once, so the arrows and Randomize never
-  play it twice.
+  play it twice. A linked folder holding only copies says "All 28 already listed above".
 - **Switch engines**: the **CLIP / NAM** switch flips between the clip types and the loaded
   profile without reloading. With nothing loaded, NAM brings back your last profile, or the
   first time, the factory **Von Werlhof XXX808** (an 808-style drive).

@@ -255,6 +255,25 @@ int ProfileLibrary::sourceOf(const juce::File& file) const
     return -2;
 }
 
+std::vector<int> ProfileLibrary::copiesHiddenPerLinkedFolder() const
+{
+    const auto folders = effectiveLinkedFolders();
+    std::vector<int> counts((size_t) folders.size(), 0);
+    for (const auto& hidden : listing().twinOf)
+    {
+        const juce::File file(hidden.first);
+        if (contains(file))
+            continue;
+        for (int i = 0; i < folders.size(); ++i)
+            if (file.isAChildOf(folders[i]))
+            {
+                ++counts[(size_t) i];
+                break;
+            }
+    }
+    return counts;
+}
+
 bool ProfileLibrary::contains(const juce::File& file) const
 {
     return root != juce::File() && file.isAChildOf(root);

@@ -37,6 +37,13 @@ public:
     // of effectiveLinkedFolders(). -2 if it is in neither.
     int sourceOf(const juce::File& file) const;
 
+    // For each folder of effectiveLinkedFolders() (same index), how many of its
+    // profiles list() leaves out because the same profile is listed earlier (in the
+    // library or a folder before it). A folder whose profiles are all copies would
+    // otherwise read as empty in the menu. Reads the folders again: call it only
+    // when a folder lists nothing.
+    std::vector<int> copiesHiddenPerLinkedFolder() const;
+
     // Where the cache keeps a linked profile with this fingerprint (invalid without a cache).
     juce::File cachedCopy(const juce::String& fingerprint) const;
     // Copies a profile from outside the library into the cache, once, so a session

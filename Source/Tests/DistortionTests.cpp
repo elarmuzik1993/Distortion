@@ -10046,6 +10046,34 @@ void ProfileLibraryTests::runTest()
         expect(library.step(lib.getChildFile("own.nam"), 1) == t3k.getChildFile("AMPS/satan.nam"), "Forward into a linked folder");
     }
 
+    beginTest("A linked folder of copies says how many it hides, not that it is empty");
+    {
+        ScratchFolder scratch("sledge-linked-copies");
+        const auto lib = scratch.dir.getChildFile("Profiles");
+        scratch.write("Profiles/Factory/a.nam", "alpha");
+        scratch.write("Profiles/Factory/b.nam", "bravo");
+        scratch.write("Source/a.nam", "alpha");          // both copies of the library's
+        scratch.write("Source/deep/b renamed.nam", "bravo");
+        scratch.write("Mixed/a again.nam", "alpha");     // one copy, one of its own
+        scratch.write("Mixed/own.nam", "own");
+        scratch.dir.getChildFile("Empty").createDirectory();
+
+        const ProfileLibrary library(lib, { scratch.dir.getChildFile("Source"), scratch.dir.getChildFile("Mixed"),
+                                            scratch.dir.getChildFile("Empty"), scratch.dir.getChildFile("Gone") });
+        const auto hidden = library.copiesHiddenPerLinkedFolder();
+        expectEquals((int) hidden.size(), 4, "One count per linked folder");
+        expectEquals(hidden[0], 2, "All of Source's profiles are in the library");
+        expectEquals(hidden[1], 1, "Mixed hides its copy and lists its own");
+        expectEquals(hidden[2], 0, "An empty folder hides nothing");
+        expectEquals(hidden[3], 0, "A missing folder hides nothing");
+        expectEquals(library.list().size(), 3, "a, b and own: each once");
+
+        int fromSource = 0;
+        for (const auto& file : library.list())
+            fromSource += library.sourceOf(file) == 0 ? 1 : 0;
+        expectEquals(fromSource, 0, "Source lists nothing, which the menu now explains");
+    }
+
     beginTest("Linked folders round-trip through settings, and read well in the menu");
     {
         ScratchFolder scratch("sledge-linked-settings");

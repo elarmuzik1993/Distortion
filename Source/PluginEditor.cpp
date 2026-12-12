@@ -1731,12 +1731,31 @@ void PluginEditor::showProfileMenu()
         libraryMenu.addItem("Get profiles at TONE3000 (free)...", [] { ProfileLibrary::openMoreProfilesPage(); });
     }
     menu.addSubMenu("Library", libraryMenu);
+    // A folder whose profiles are all copies of ones listed above lists nothing;
+    // say so instead of calling it empty. Counted only when a folder needs it.
+    std::vector<int> hiddenCopies;
+    bool hiddenCounted = false;
     for (int i = 0; i < linkedFolders.size(); ++i)
     {
         const auto folder = linkedFolders[i];
         auto& sub = *folderMenus[i];
         if (sub.getNumItems() == 0)
-            sub.addItem(folder.isDirectory() ? "No profiles here" : "Folder not found", false, false, nullptr);
+        {
+            juce::String label = "Folder not found";
+            if (folder.isDirectory())
+            {
+                if (! hiddenCounted)
+                {
+                    hiddenCopies = library.copiesHiddenPerLinkedFolder();
+                    hiddenCounted = true;
+                }
+                const int copies = (size_t) i < hiddenCopies.size() ? hiddenCopies[(size_t) i] : 0;
+                label = copies == 0 ? juce::String("No profiles here")
+                      : copies == 1 ? juce::String("Its profile is already listed above")
+                                    : "All " + juce::String(copies) + " already listed above";
+            }
+            sub.addItem(label, false, false, nullptr);
+        }
         sub.addSeparator();
         sub.addItem("Show folder", folder.isDirectory(), false, [folder]() { folder.startAsProcess(); });
         sub.addItem("Remove from Sledge", [this, folder]() { unlinkProfileFolder(folder); });
