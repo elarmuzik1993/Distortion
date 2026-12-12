@@ -255,6 +255,47 @@ int ProfileLibrary::sourceOf(const juce::File& file) const
     return -2;
 }
 
+std::vector<int> ProfileLibrary::copiesHiddenPerLinkedFolder() const
+{
+    const auto folders = effectiveLinkedFolders();
+    std::vector<int> counts((size_t) folders.size(), 0);
+    for (const auto& hidden : listing().twinOf)
+    {
+        const juce::File file(hidden.first);
+        if (contains(file))
+            continue;
+        for (int i = 0; i < folders.size(); ++i)
+            if (file.isAChildOf(folders[i]))
+            {
+                ++counts[(size_t) i];
+                break;
+            }
+    }
+    return counts;
+}
+
+ProfileLibrary::LinkPreview ProfileLibrary::previewLink(const juce::File& folder) const
+{
+    LinkPreview preview;
+    auto withFolder = linked;
+    withFolder.add(folder);
+    const ProfileLibrary candidate(root, withFolder, cache);
+    const auto folders = candidate.effectiveLinkedFolders();
+    const int index = folders.indexOf(folder);
+    preview.covered = index < 0 || effectiveLinkedFolders().contains(folder);
+    if (preview.covered)
+        return preview;
+
+    const auto before = list().size();
+    const auto files = candidate.list();
+    for (const auto& file : files)
+        preview.profiles += candidate.sourceOf(file) == index ? 1 : 0;
+    const auto hidden = candidate.copiesHiddenPerLinkedFolder();
+    preview.profiles += (size_t) index < hidden.size() ? hidden[(size_t) index] : 0;
+    preview.added = juce::jmax(0, files.size() - before);
+    return preview;
+}
+
 bool ProfileLibrary::contains(const juce::File& file) const
 {
     return root != juce::File() && file.isAChildOf(root);
@@ -431,12 +472,19 @@ bool ProfileLibrary::mayHoldProfiles(const juce::String& path)
     return item.isDirectory() || item.hasFileExtension("nam");
 }
 
-juce::File ProfileLibrary::profileToResume(const juce::String& lastCleared, const juce::String& lastChosen)
+juce::File ProfileLibrary::profileToResume(const juce::String& lastCleared, const juce::String& lastChosen,
+                                           const juce::File& fallback)
 {
     for (const auto& path : { lastCleared, lastChosen })
         if (juce::File::isAbsolutePath(path) && juce::File(path).existsAsFile())
             return juce::File(path);
-    return {};
+    return fallback.existsAsFile() ? fallback : juce::File();
+}
+
+juce::File ProfileLibrary::defaultProfile() const
+{
+    return root == juce::File() ? juce::File()
+                                : root.getChildFile(factoryFolderName).getChildFile(defaultFactoryProfile);
 }
 
 juce::String ProfileLibrary::fingerprint(const juce::File& file)

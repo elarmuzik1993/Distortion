@@ -37,6 +37,27 @@ public:
     // of effectiveLinkedFolders(). -2 if it is in neither.
     int sourceOf(const juce::File& file) const;
 
+    // For each folder of effectiveLinkedFolders() (same index), how many of its
+    // profiles list() leaves out because the same profile is listed earlier (in the
+    // library or a folder before it). A folder whose profiles are all copies would
+    // otherwise read as empty in the menu. Reads the folders again: call it only
+    // when a folder lists nothing.
+    std::vector<int> copiesHiddenPerLinkedFolder() const;
+
+    // What linking `folder` would change: how many profiles it holds and how many of
+    // them list() would gain. `covered` when it would add no folder at all (the
+    // library, inside it, or inside / equal to a folder already linked). A folder
+    // with profiles that adds none, or a covered one, is not worth linking; an
+    // empty folder still is (a download folder filled later). Reads the folders.
+    struct LinkPreview
+    {
+        int profiles = 0;
+        int added = 0;
+        bool covered = false;
+        bool worthLinking() const { return ! covered && (profiles == 0 || added > 0); }
+    };
+    LinkPreview previewLink(const juce::File& folder) const;
+
     // Where the cache keeps a linked profile with this fingerprint (invalid without a cache).
     juce::File cachedCopy(const juce::String& fingerprint) const;
     // Copies a profile from outside the library into the cache, once, so a session
@@ -157,9 +178,12 @@ public:
 
     // What the CLIP / NAM switch loads when it goes to NAM with nothing loaded:
     // the profile this instance last cleared, else the last one chosen in an
-    // editor (settings' lastProfile), whichever is first an existing file. An
-    // invalid File when neither is, and the switch opens the profile menu instead.
-    static juce::File profileToResume(const juce::String& lastCleared, const juce::String& lastChosen);
+    // editor (settings' lastProfile), else `fallback` (the default factory
+    // profile, so a fresh install plays something), whichever is first an
+    // existing file. An invalid File when none is, and the switch opens the
+    // profile menu instead.
+    static juce::File profileToResume(const juce::String& lastCleared, const juce::String& lastChosen,
+                                      const juce::File& fallback = {});
 
     // Identifies a profile's content independently of where it lives: its size
     // and a 64-bit FNV-1a hash of its bytes, "<size>-<hash>". Empty if unreadable.
@@ -172,6 +196,17 @@ public:
 
     // Name of the library folder the factory profiles are copied into.
     static constexpr const char* factoryFolderName = "Factory";
+
+    // The factory profile NAM plays when no profile was ever chosen, relative to
+    // the factory folder (Resources/Profiles in the source tree). The 808-style
+    // drive suits the audience. A test fails if it stops shipping. The double
+    // space is in the capture's own file name.
+    static constexpr const char* defaultFactoryProfile =
+        "viciousaudio/Von Werlhof XXX 808/Von Werlhof XXX808  Volume Max 50drive 50 tone.nam";
+
+    // <root>/Factory/<defaultFactoryProfile>. May not exist: never seeded, or the
+    // user deleted it.
+    juce::File defaultProfile() const;
 
     // Copies every .nam under `source` into <root>/Factory, keeping subfolders, and
     // records each one in <root>/.factory-seeded. A file recorded there is never

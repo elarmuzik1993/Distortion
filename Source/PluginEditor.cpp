@@ -368,7 +368,8 @@ PluginEditor::PluginEditor(PluginProcessor& p)
     profileNextButton.onClick = [this]() { stepProfile(1); };
     // CLIP / NAM: flips which engine plays. With nothing loaded, NAM brings back
     // the last profile (the one last cleared here, else the last one chosen in an
-    // editor); with neither on disk, it opens the profile menu.
+    // editor), else the default factory profile; with none on disk, it opens the
+    // profile menu.
     addAndMakeVisible(profileEngineSwitch);
     profileEngineSwitch.onClick = [this]()
     {
@@ -378,7 +379,8 @@ PluginEditor::PluginEditor(PluginProcessor& p)
             juce::String lastChosen;
             if (auto xml = juce::parseXML(getSettingsFile()))
                 lastChosen = xml->getStringAttribute("lastProfile");
-            const auto resume = ProfileLibrary::profileToResume(audioProcessor.getLastClearedProfile(), lastChosen);
+            const auto resume = ProfileLibrary::profileToResume(audioProcessor.getLastClearedProfile(), lastChosen,
+                                                                audioProcessor.getProfileLibrary().defaultProfile());
             if (resume.existsAsFile())
                 loadLibraryProfile(resume, 0);
             else
@@ -1729,12 +1731,31 @@ void PluginEditor::showProfileMenu()
         libraryMenu.addItem("Get profiles at TONE3000 (free)...", [] { ProfileLibrary::openMoreProfilesPage(); });
     }
     menu.addSubMenu("Library", libraryMenu);
+    // A folder whose profiles are all copies of ones listed above lists nothing;
+    // say so instead of calling it empty. Counted only when a folder needs it.
+    std::vector<int> hiddenCopies;
+    bool hiddenCounted = false;
     for (int i = 0; i < linkedFolders.size(); ++i)
     {
         const auto folder = linkedFolders[i];
         auto& sub = *folderMenus[i];
         if (sub.getNumItems() == 0)
-            sub.addItem(folder.isDirectory() ? "No profiles here" : "Folder not found", false, false, nullptr);
+        {
+            juce::String label = "Folder not found";
+            if (folder.isDirectory())
+            {
+                if (! hiddenCounted)
+                {
+                    hiddenCopies = library.copiesHiddenPerLinkedFolder();
+                    hiddenCounted = true;
+                }
+                const int copies = (size_t) i < hiddenCopies.size() ? hiddenCopies[(size_t) i] : 0;
+                label = copies == 0 ? juce::String("No profiles here")
+                      : copies == 1 ? juce::String("Its profile is already listed above")
+                                    : "All " + juce::String(copies) + " already listed above";
+            }
+            sub.addItem(label, false, false, nullptr);
+        }
         sub.addSeparator();
         sub.addItem("Show folder", folder.isDirectory(), false, [folder]() { folder.startAsProcess(); });
         sub.addItem("Remove from Sledge", [this, folder]() { unlinkProfileFolder(folder); });
@@ -1806,11 +1827,40 @@ void PluginEditor::importAndLoadProfiles(const juce::Array<juce::File>& files)
 
 void PluginEditor::linkProfileFolders(const juce::Array<juce::File>& folders)
 {
+    // A folder whose profiles are all already listed (a copy of the factory set,
+    // a download already imported) would only add an empty-looking submenu, so it
+    // is not linked; each one skipped is named. Folders are judged one after
+    // another, so two that hold the same profiles link only the first.
+    const auto root = audioProcessor.getProfileLibrary().getRoot();
     auto linked = audioProcessor.getLinkedProfileFolders();
+    juce::StringArray skipped;
     for (const auto& folder : folders)
-        linked.addIfNotAlreadyThere(folder);
-    writeSettingsAttribute("profileFolders", ProfileLibrary::formatFolderList(linked));
-    audioProcessor.setLinkedProfileFolders(linked);
+    {
+        const auto preview = ProfileLibrary(root, linked).previewLink(folder);
+        const auto name = ProfileLibrary::folderLabel(folder);
+        if (preview.worthLinking())
+            linked.add(folder);
+        else if (preview.covered)
+            skipped.add(name + " is already in Sledge.");
+        else
+            skipped.add(preview.profiles == 1 ? "The profile in " + name + " is already in Sledge."
+                                              : "All " + juce::String(preview.profiles) + " profiles in " + name
+                                                    + " are already in Sledge.");
+    }
+    if (linked != audioProcessor.getLinkedProfileFolders())
+    {
+        writeSettingsAttribute("profileFolders", ProfileLibrary::formatFolderList(linked));
+        audioProcessor.setLinkedProfileFolders(linked);
+    }
+    if (! skipped.isEmpty())
+        juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+                                         .withIconType(juce::MessageBoxIconType::InfoIcon)
+                                         .withTitle(skipped.size() == folders.size() ? "Nothing new to add"
+                                                                                     : "Some folders not added")
+                                         .withMessage(skipped.joinIntoString("\n"))
+                                         .withButton("OK")
+                                         .withAssociatedComponent(this),
+                                     nullptr);
 }
 
 void PluginEditor::unlinkProfileFolder(const juce::File& folder)

@@ -9841,6 +9841,33 @@ void ProfileLibraryTests::runTest()
         expect(ProfileLibrary::profileToResume(gone, "relative.nam") == juce::File(),
                "Neither on disk: none, so the switch opens the menu");
         expect(ProfileLibrary::profileToResume({}, {}) == juce::File(), "Nothing known: none");
+
+        const auto fallback = scratch.write("default.nam", "d");
+        expect(ProfileLibrary::profileToResume({}, {}, fallback) == fallback,
+               "Nothing ever chosen: the default factory profile");
+        expect(ProfileLibrary::profileToResume(gone, chosen.getFullPathName(), fallback) == chosen,
+               "The last chosen one still wins over the default");
+        expect(ProfileLibrary::profileToResume(cleared.getFullPathName(), {}, fallback) == cleared,
+               "The cleared one still wins over the default");
+        expect(ProfileLibrary::profileToResume(gone, {}, scratch.dir.getChildFile("deleted.nam")) == juce::File(),
+               "A deleted default: none, so the switch opens the menu");
+    }
+
+    beginTest("The default factory profile ships, loads, and sits in the seeded Factory folder");
+    {
+        const juce::File shippedRoot(DISTORTION_FACTORY_PROFILES_DIR);
+        const auto shipped = shippedRoot.getChildFile(ProfileLibrary::defaultFactoryProfile);
+        expect(shipped.existsAsFile(), "Resources/Profiles holds the default: " + shipped.getFullPathName());
+        juce::String error;
+        expect(NamProfile::check(shipped, error), error);
+
+        ScratchFolder scratch("sledge-default");
+        const ProfileLibrary library(scratch.dir.getChildFile("Profiles"));
+        expect(! library.defaultProfile().existsAsFile(), "Not seeded yet: no default on disk");
+        library.seedFactory(shippedRoot);
+        expect(library.defaultProfile().existsAsFile(), "Seeding puts the default where defaultProfile() looks");
+        expect(library.contains(library.defaultProfile()), "The default is a library profile, so the arrows step from it");
+        expect(ProfileLibrary(juce::File()).defaultProfile() == juce::File(), "No root: none");
     }
 
     beginTest("Randomize picks another library profile, uniformly, never the current one");
@@ -10017,6 +10044,75 @@ void ProfileLibraryTests::runTest()
 
         // Arrows and Randomize walk into linked profiles.
         expect(library.step(lib.getChildFile("own.nam"), 1) == t3k.getChildFile("AMPS/satan.nam"), "Forward into a linked folder");
+    }
+
+    beginTest("A linked folder of copies says how many it hides, not that it is empty");
+    {
+        ScratchFolder scratch("sledge-linked-copies");
+        const auto lib = scratch.dir.getChildFile("Profiles");
+        scratch.write("Profiles/Factory/a.nam", "alpha");
+        scratch.write("Profiles/Factory/b.nam", "bravo");
+        scratch.write("Source/a.nam", "alpha");          // both copies of the library's
+        scratch.write("Source/deep/b renamed.nam", "bravo");
+        scratch.write("Mixed/a again.nam", "alpha");     // one copy, one of its own
+        scratch.write("Mixed/own.nam", "own");
+        scratch.dir.getChildFile("Empty").createDirectory();
+
+        const ProfileLibrary library(lib, { scratch.dir.getChildFile("Source"), scratch.dir.getChildFile("Mixed"),
+                                            scratch.dir.getChildFile("Empty"), scratch.dir.getChildFile("Gone") });
+        const auto hidden = library.copiesHiddenPerLinkedFolder();
+        expectEquals((int) hidden.size(), 4, "One count per linked folder");
+        expectEquals(hidden[0], 2, "All of Source's profiles are in the library");
+        expectEquals(hidden[1], 1, "Mixed hides its copy and lists its own");
+        expectEquals(hidden[2], 0, "An empty folder hides nothing");
+        expectEquals(hidden[3], 0, "A missing folder hides nothing");
+        expectEquals(library.list().size(), 3, "a, b and own: each once");
+
+        int fromSource = 0;
+        for (const auto& file : library.list())
+            fromSource += library.sourceOf(file) == 0 ? 1 : 0;
+        expectEquals(fromSource, 0, "Source lists nothing, which the menu now explains");
+    }
+
+    beginTest("Linking a folder that adds no profile is refused; new, mixed and empty folders link");
+    {
+        ScratchFolder scratch("sledge-link-preview");
+        const auto lib = scratch.dir.getChildFile("Profiles");
+        scratch.write("Profiles/Factory/a.nam", "alpha");
+        scratch.write("Profiles/Factory/b.nam", "bravo");
+        scratch.write("Copies/a.nam", "alpha");
+        scratch.write("Copies/deep/b.nam", "bravo");
+        scratch.write("Mixed/a.nam", "alpha");
+        scratch.write("Mixed/new.nam", "new");
+        scratch.write("Linked/x.nam", "x");
+        scratch.write("Linked/sub/y.nam", "y");
+        const auto empty = scratch.dir.getChildFile("Empty");
+        empty.createDirectory();
+        const auto linkedFolder = scratch.dir.getChildFile("Linked");
+        const ProfileLibrary library(lib, { linkedFolder });
+
+        const auto copies = library.previewLink(scratch.dir.getChildFile("Copies"));
+        expectEquals(copies.profiles, 2);
+        expectEquals(copies.added, 0);
+        expect(! copies.covered && ! copies.worthLinking(), "All copies: not worth linking");
+
+        const auto mixed = library.previewLink(scratch.dir.getChildFile("Mixed"));
+        expectEquals(mixed.profiles, 2);
+        expectEquals(mixed.added, 1);
+        expect(mixed.worthLinking(), "One new profile: worth linking");
+
+        const auto none = library.previewLink(empty);
+        expectEquals(none.profiles, 0);
+        expect(none.worthLinking(), "An empty folder can still be linked, to fill later");
+
+        expect(library.previewLink(linkedFolder).covered, "Already linked");
+        expect(library.previewLink(linkedFolder.getChildFile("sub")).covered, "Inside a linked folder");
+        expect(library.previewLink(lib.getChildFile("Factory")).covered, "Inside the library");
+        expect(! library.previewLink(lib).worthLinking(), "The library itself");
+
+        const auto outer = library.previewLink(scratch.dir);
+        expect(outer.worthLinking(), "A parent of everything still adds Mixed's new profile");
+        expectEquals(outer.added, 1, "Only Mixed/new.nam is new: the rest are copies or already linked");
     }
 
     beginTest("Linked folders round-trip through settings, and read well in the menu");

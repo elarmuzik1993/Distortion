@@ -86,14 +86,17 @@ are free to download online.
   with tick boxes; the ones you keep ticked are added to the browser. Or add one folder with
   **Add profile folder...**. Nothing is copied: the profiles stay where they are, and new ones
   you put in those folders show up on their own. Each folder gets its own entry in the PROFILE
-  menu, with **Remove from Sledge**. Until you have searched or added a folder, the PROFILE
-  menu asks at its top: **Already have NAM profiles? Find them on this computer...**
+  menu, with **Remove from Sledge**. A folder whose profiles are all already in Sledge (a pack
+  you imported earlier) isn't added; Sledge tells you so. Until you have searched or added a
+  folder, the PROFILE menu asks at its top: **Already have NAM profiles? Find them on this
+  computer...**
 - **Browse**: the small arrows on the ends of the PROFILE button step through your library.
   A card shows the name of each profile as it loads. The same profile in two places (renamed,
   or in the library and in a linked folder) is listed once, so the arrows and Randomize never
-  play it twice.
+  play it twice. A linked folder holding only copies says "All 28 already listed above".
 - **Switch engines**: the **CLIP / NAM** switch flips between the clip types and the loaded
-  profile without reloading. With nothing loaded, NAM brings back your last profile.
+  profile without reloading. With nothing loaded, NAM brings back your last profile, or the
+  first time, the factory **Von Werlhof XXX808** (an 808-style drive).
 - **Remove**: PROFILE → **Clear profile**. **Show library folder** opens the folder in your
   file browser.
 - Drive sets how hard the capture is driven, and EXTREME pushes it further.
