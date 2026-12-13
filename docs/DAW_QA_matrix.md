@@ -35,7 +35,7 @@ ordered by the audience (`ROADMAP.md`, "Who it is for"): FL Studio, Ableton Live
 
 ## Results
 
-### v2.6.0 (not started)
+### v2.6.0 (released 2026-12-12 without a host pass, owner waiver; fill in when tested)
 
 | Host | Version | OS | Format | Checks passed | Notes | Tester | Date |
 |---|---|---|---|---|---|---|---|
