@@ -9,7 +9,6 @@
 - In v2.6.0: gentle drive (state v5), auto-gain, Randomize NAM / history / Mutate, EQ shapes,
   28 factory NAM profiles (CC BY), linked folders, nested PROFILE menu, Tube / 80% / tooltips
   defaults, presets reset the EQ, a Mac `.pkg` with no Terminal step.
-- Docs reviewed 2026-12-13 (README, CONTRIBUTING, SECURITY, PRIVACY, templates); notes in `docs/notes/`.
 - Backend `report?health` ok 2026-12-12 (weekly in `backend.yml`). Bench: Linux CI gates
   instructions at +3% over `bench/instructions-baseline.json`. `verify.sh` passes 2026-12-13 (Windows, 8165 assertions).
 
