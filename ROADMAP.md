@@ -7,7 +7,7 @@ met on `main` and its tag is pushed, not when the code is written.
 Status: **Released** · **In progress** · **Next** · **Planned** · **Experimental** (prototype
 first, then a milestone or dropped) · **Idea** (not committed to)
 
-Last reviewed: 2026-12-07 (after v2.5.0 and PR #113; second pass).
+Last reviewed: 2026-12-13 (after v2.6.0).
 
 ## Who it is for
 
@@ -29,8 +29,8 @@ existing UI without a new panel. When in doubt, improve what exists instead of a
 |---|---|---|---|
 | v2.4 | NAM profiles, Shape, Sub Guard, 31-band EQ | Released 2026-11-03 | |
 | v2.5 | CLIP / NAM switch, EQ end filters, installers | Released 2026-11-25 | |
-| **v2.6** | **Gentle Drive** | **In progress**: code merged, owner checks left | Owner listening and host checks, release checklist restored and passed |
-| v2.7 | EXTREME 2x (XXX mode): folding voicing, drawable transfer curve (may follow), JUCE badge off | Next: design not started | Design in `docs/plans/`, owner listening |
+| v2.6 | Gentle Drive, Mutate, factory NAM profiles | Released 2026-12-12 (owner checks waived) | |
+| **v2.7** | **EXTREME 2x (XXX mode)**: folding voicing, drawable transfer curve (may follow), JUCE badge off | **Next**: design not started | Design in `docs/plans/`, owner listening |
 | v2.8 | Cleaner tone (aliasing, harmonics, low end) | Planned | Measured gains in `docs/MEASUREMENTS.md`, goldens regenerated |
 | v2.9 | Compare & Mix: A/B, Keep Stereo Width switch, Delta listen | Planned | Owner checks in a host, sessions and presets unaffected when off |
 | v2.10 | Morph & Motion: clip blending in XY Morph, LFO "Follow" wave, second LFO | Planned: design not started | Design in `docs/plans/`, owner listening, CPU within budget |
@@ -53,39 +53,20 @@ regenerates the goldens and says why.
 
 ---
 
-## v2.6 — Gentle Drive (In progress)
+## v2.6 — Gentle Drive (Released 2026-12-12)
 
-Ship what is on `main` under *v2.6* in `CHANGELOG.md`.
+Tagged `v2.6.0`; all three CI builds and the release job passed, assets attached. What shipped:
+the v2.6 section of `CHANGELOG.md`.
 
-**Already merged**
-- Gentle drive: per-clip dB taper, 0.5-10% fade-in, knob-following Tube / Diode / Bit Crusher
-  curves; state version 5 migrates old sessions and presets (#111).
-- Auto-gain matches the input level; Decimator polarity fixed; Tone LFO glides without clicks.
-- 24-32% less CPU (Sub Guard crossover in one sample loop).
-- Randomize on NAM profiles, back / forward history, Mutate, EQ shapes (#108).
-- Knobs renamed Drive / Blend / Harmonics; Smooth Tone label; Standalone icon; outline logo (#113).
-- Bug reports fit the server, survive a crash and show their result (#110).
-- macOS `.pkg` with no Terminal step, sealed bundles (#120); 28 factory NAM profiles and linked
-  profile folders (#123); release defaults: Tube, 80% window, tooltips, presets reset the EQ (#124).
-
-**Left before the tag**
-- [ ] Owner: hear a fast LFO on Tone (Tone near the top, Sub Guard on).
-- [ ] Owner: decide on the knob names (rename MIX to Dry/Wet, since Blend and Mix read alike?).
-- [ ] Owner: keep 32 steps for migrated Bit Crusher sessions?
-- [ ] Owner, in a host: Report a Bug (Send off until text) and Randomize (back / forward,
-      Mutate; should loading a preset reset the history?).
-- [ ] Backend health run (due 2026-12-07); delete the `setup-test` rows.
-- [x] `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md` tracked again (FL Studio, Ableton
-      Live and Logic first, the audience's hosts).
-- [ ] Release host pass on all three platforms, FL Studio included (`docs/DAW_QA_matrix.md`).
-- [ ] Owner, Mac: Logic lists the AU after a `.pkg` install (installed once 2026-12-11:
-      REAPER VST3 and GarageBand AU worked). v2.5.0's `.pkg` has unsealed bundles: link no Mac
-      download before v2.6.
-- [x] Version bumped to 2.6.0, CHANGELOG section written.
-- [ ] Tag `v2.6.0` once every box above is ticked or waived by the owner.
-
-**Exit**: `RELEASE_CHECKLIST.md` passes; all three CI builds green on the tagged commit;
-release assets attached.
+**Waived at the tag (owner), still open**; check them before v2.7, and a fix ships as v2.6.x:
+- [ ] Hear a fast LFO on Tone (Tone near the top, Sub Guard on).
+- [ ] Knob names: rename MIX to Dry/Wet, since Blend and Mix read alike?
+- [ ] Keep 32 steps for migrated Bit Crusher sessions?
+- [ ] In a host: Report a Bug (Send off until text), Randomize (back / forward, Mutate; should
+      loading a preset reset the history?), the PROFILE menu.
+- [ ] Logic lists the AU after a `.pkg` install (REAPER VST3 and GarageBand AU worked).
+- [ ] Host pass in `docs/DAW_QA_matrix.md` (FL Studio, Ableton Live, Logic first); Linux soak.
+- [ ] Delete the `setup-test` rows in `reports` (health check passed 2026-12-12).
 
 ## v2.7 — EXTREME 2x: XXX mode (Next)
 

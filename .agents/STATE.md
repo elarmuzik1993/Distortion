@@ -1,27 +1,27 @@
 # State
 
 ## Now
-- v2.5.0 released 2026-11-25 (CI: Windows, Linux, macOS `macos-15`, JUCE 7.0.12 patched by
-  `cmake/PatchJuce.cmake`; ad-hoc signed). Its macOS `.pkg` has unsealed bundles (checked 2026-12-11).
-- v2.6.0 "Gentle Drive" is versioned and written up in CHANGELOG, not tagged: gentle drive
-  (`Source/DriveTaper.h`, state v5), auto-gain, Decimator, Tone LFO glide (not yet heard), less CPU,
-  Randomize NAM / history / Mutate, EQ shapes, Drive / Blend / Harmonics, factory NAM profiles,
-  linked folders, release defaults (Tube, 80%, tooltips, presets reset the EQ), Mac installer.
-- Release gate tracked again: `RELEASE_CHECKLIST.md`, `docs/DAW_QA_matrix.md` (v2.6.0 table empty).
-- macOS `.pkg` needs no Terminal step and refuses unsealed bundles; installed once 2026-12-11
-  (REAPER VST3, GarageBand AU worked; Logic not tried). Website: `docs/WEBSITE_DOWNLOAD.md`.
+- v2.6.0 "Gentle Drive" released 2026-12-12 (tag on `cb8290c`; Windows, Linux, macOS `macos-15`
+  CI and the release job passed). Assets: Windows `.exe` + ZIP, macOS `.pkg` + ZIP, Linux
+  tarball, `SHA256SUMS`; release notes = the CHANGELOG v2.6 section. Unsigned, ad-hoc sealed.
+- The owner waived the release checklist at the tag; the open checks are in ROADMAP, v2.6
+  "Waived at the tag". `RELEASE_CHECKLIST.md` and `docs/DAW_QA_matrix.md` are tracked (no results).
+- In v2.6.0: gentle drive (state v5), auto-gain, Randomize NAM / history / Mutate, EQ shapes,
+  28 factory NAM profiles (CC BY), linked folders, nested PROFILE menu, Tube / 80% / tooltips
+  defaults, presets reset the EQ, a Mac `.pkg` with no Terminal step.
+- Website: `docs/WEBSITE_DOWNLOAD.md` resolves the latest release, so its Mac button now gets the
+  v2.6.0 `.pkg`. Only Developer ID + notarization removes the Open Anyway prompt.
+- Backend: `report?health` returned ok on 2026-12-12; weekly check in `.github/workflows/backend.yml`.
 - Bench: Linux CI gates instructions at +3% over `bench/instructions-baseline.json` (Tube default).
 
 ## Next
-1. Owner, before the tag (ROADMAP v2.6 "Left before the tag"): hear a fast Tone LFO; decide MIX ->
-   Dry/Wet and Bit Crusher's migrated steps; try Report a Bug, Randomize and the PROFILE menu
-   (search, TONE3000, Add / Remove folder) in a host; Logic lists the AU after a `.pkg` install.
-2. Backend health run (`GET .../report?health`), delete the `setup-test` rows.
-3. Host pass in `docs/DAW_QA_matrix.md` (FL Studio, Ableton Live, Logic first); Linux soak
-   `PASSED`; then tick `RELEASE_CHECKLIST.md`.
-4. Tag: `git push origin refs/tags/v2.6.0` on the merged `main` commit, once CI is green there.
-5. After the tag: put the website's Mac button live; no Mac link to v2.5.0.
-6. v2.7 XXX mode: brainstorm into `docs/plans/`.
+1. Owner: put the website's Mac download button live (snippet in `docs/WEBSITE_DOWNLOAD.md`).
+2. Owner: the waived v2.6 checks (ROADMAP v2.6): fast Tone LFO, MIX -> Dry/Wet, Bit Crusher's
+   migrated steps, Report a Bug / Randomize / PROFILE menu and Logic's AU in a host, DAW pass,
+   Linux soak. A fix ships as v2.6.x.
+3. Delete the six `setup-test` rows in `public.reports` (ids 4-9; the owner declined it on
+   2026-12-12, so ask first). Ids 2-3 are the owner's own June tests, kept.
+4. v2.7 XXX mode: brainstorm into `docs/plans/`.
 
 ## Decisions
 - Audience (owner): bedroom trap / experimental producers; saturation, not an amp sim. Only
@@ -41,5 +41,5 @@
 - Debug `PluginProcessor` is near the 1 MB stack in NAM tests (+3 KB overflowed). Drive 0.4 -> 0.5% may click.
 - `verify.sh` never runs the editor. A session saved after a failed load names the failed file.
   Decimator's fold drops its fundamental up to 12 dB at hot input. Host bypass freezes the island.
-- `origin/chore/housekeeping` has a docs review (README, CONTRIBUTING, AGENTS.md) not on `main`;
-  only its checklist and DAW matrix were taken.
+- Branch pushes need `<type>/<work>` with no dots (`chore/release-v2-6-0`, not `v2.6.0`).
+- `origin/chore/housekeeping` has a docs review (README, CONTRIBUTING, AGENTS.md) not on `main`.
