@@ -43,4 +43,4 @@
   risk, not fixed). Debug NAM tests run near the 1 MB stack. Drive 0.4 -> 0.5% may click.
 - `verify.sh` never runs the editor. A session saved after a failed load names the failed file.
   Decimator's fold drops its fundamental up to 12 dB at hot input. Host bypass freezes the island.
-- Branch pushes need `<type>/<work>` with no dots (`chore/release-v2-6-0`, not `v2.6.0`).
+  Branch pushes need `<type>/<work>` with no dots (`chore/release-v2-6-0`, not `v2.6.0`).
