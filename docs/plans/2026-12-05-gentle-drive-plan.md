@@ -1,6 +1,7 @@
 # Gentle Drive Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Status: done** (v2.6, unreleased; see CHANGELOG "Unreleased"). Kept as the record of how
+> the gentle drive was built; the code and `AGENTS.md` are the current reference.
 
 **Goal:** In normal mode (EXTREME off), Distortion Amount builds up from clean to today's maximum
 like Saturn 2: a per-clip dB taper, a 10% dry-to-wet fade-in, and curve fixes for Tube, Diode and

@@ -22,6 +22,10 @@
 3. Delete the six `setup-test` rows in `public.reports` (ids 4-9; the owner declined it on
    2026-12-12, so ask first). Ids 2-3 are the owner's own June tests, kept.
 4. v2.7 XXX mode: brainstorm into `docs/plans/`.
+5. Docs: add a check to `verify.sh --quick` failing on broken relative links and backticked repo
+   paths that are not tracked; then split `AGENTS.md` into `docs/architecture/`.
+6. Owner: keep the non-GPL licensing contact link (`.github/ISSUE_TEMPLATE/config.yml`; it needs
+   a paid JUCE licence)?
 
 ## Decisions
 - Audience (owner): bedroom trap / experimental producers; saturation, not an amp sim. Only
@@ -33,6 +37,7 @@
 - Unsigned Mac: Open Anyway or the `curl` install, no quarantine tricks (they read as malware).
   Release assets stay version-stamped; the website resolves the latest through the API.
 - Merge once all three builds pass (manual dispatch is refused, 403); release steps: ROADMAP.md.
+- Docs: state a fact once and link to it; no hard-coded counts or versions (copies drifted).
 
 ## Known issues
 - Mac: `../JUCE` is JUCE 9.0.6, taken silently; configure with `-DJUCE_PATH=$PWD/build/_juce/JUCE`
@@ -42,4 +47,5 @@
 - `verify.sh` never runs the editor. A session saved after a failed load names the failed file.
   Decimator's fold drops its fundamental up to 12 dB at hot input. Host bypass freezes the island.
 - Branch pushes need `<type>/<work>` with no dots (`chore/release-v2-6-0`, not `v2.6.0`).
-- `origin/chore/housekeeping` has a docs review (README, CONTRIBUTING, AGENTS.md) not on `main`.
+- Linux VST3: the destructor's `stopTimer()` may not wait for a timer callback already running on
+  JUCE's message thread (unverified risk, not fixed; AGENTS.md "Timers vs. the host thread").

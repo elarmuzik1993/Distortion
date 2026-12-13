@@ -24,7 +24,15 @@ body:
       options:
         - VST3
         - AU (macOS only)
-        - Standalone App
+        - Standalone App (macOS only)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sledge Version
+      description: Shown in grey in the bottom-left corner of the plugin window.
+      placeholder: e.g. v2.5.0
     validations:
       required: true
   - type: input
@@ -55,8 +63,8 @@ body:
       description: Steps to reproduce the behavior.
       placeholder: |
         1. Insert Sledge Distortion on a track
-        2. Enable EXTREME clip character
-        3. Switch Oscilloscope overlay to Graphic EQ
+        2. Turn on EXTREME
+        3. Switch the scope overlay to Graphic EQ
         4. See error...
     validations:
       required: true
