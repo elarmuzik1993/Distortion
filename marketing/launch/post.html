@@ -134,8 +134,9 @@
     box-shadow: 0 0 50px rgba(255,0,68,.55);
   }
   body.story .cta { margin-top: 80px; }
-  .cta .cap { position: absolute; left: 34px; top: -13px; width: calc(100% - 68px); height: 34px;
-               filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); }
+  /* Snow cap, drawn by the script to follow the pill's outline. */
+  .cta .cap { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none;
+              filter: drop-shadow(0 2px 1.5px rgba(90,0,25,.55)) drop-shadow(0 0 10px rgba(255,255,255,.18)); }
   .formats { margin-top: 20px; font-size: 24px; font-weight: 500; color: var(--muted); }
   .formats b { color: var(--ink); font-weight: 700; }
   .url { margin-top: 8px; font-size: 22px; font-weight: 500; color: var(--muted); letter-spacing: .08em; }
@@ -204,11 +205,7 @@
     </div>
 
     <div class="cta">DOWNLOAD FREE
-      <svg class="cap" viewBox="0 0 600 34" preserveAspectRatio="none">
-        <path fill="#fbf7f8" d="M0 16 C6 6 30 3 70 5 C150 1 230 6 310 3 C390 0 470 5 540 4 C580 4 598 8 600 16
-          C600 20 592 20 584 20 C560 20 546 21 540 21 C532 21 530 30 522 30 C514 30 512 21 504 21
-          C440 20 380 21 330 21 C322 21 320 26 314 26 C308 26 306 21 300 21 C220 20 150 21 96 21
-          C88 21 86 32 78 32 C70 32 68 21 60 21 C40 21 14 21 6 20 C1 19 -1 18 0 16 Z"/></svg>
+      <svg class="cap" id="cap"></svg>
     </div>
     <div class="formats"><b>macOS</b> VST3 · AU · Standalone &nbsp;|&nbsp; <b>Win · Linux</b> VST3</div>
     <div class="url">monolitbeatz.com</div>
@@ -222,11 +219,6 @@
     for (const id of ["kicker", "l1", "l2"]) {
       const key = id === "kicker" ? "k" : id;
       if (q.has(key)) document.getElementById(id).textContent = q.get(key);
-    }
-    const h = document.getElementById("headline");
-    let size = 96;
-    while (size > 60 && Math.max(...[...h.querySelectorAll("span")].map(e => e.offsetWidth)) > 960) {
-      h.style.fontSize = (size -= 2) + "px";
     }
     // Slab thickness, as in the launch post.
     const device = document.getElementById("device");
@@ -258,6 +250,64 @@
       }
       g.restore();
     }
+    // Everything that measures text waits for the web fonts (Orbitron is
+    // wider than the fallback); render.js waits for window.layoutDone.
+    Promise.all([document.fonts.load('700 32px "Orbitron"'), document.fonts.load('900 96px "Inter Display"')])
+      .then(() => document.fonts.ready).then(layout);
+    function layout() {
+    const h = document.getElementById("headline");
+    let size = 96;
+    while (size > 60 && Math.max(...[...h.querySelectorAll("span")].map(e => e.offsetWidth)) > 960) {
+      h.style.fontSize = (size -= 2) + "px";
+    }
+    // Snow on the button: a lumpy mound riding the pill's top edge, wrapping
+    // down over both rounded ends, thinning to nothing, with a few short drips.
+    (function snowCap() {
+      const cta = document.querySelector(".cta"), svg = document.getElementById("cap");
+      const W = cta.offsetWidth, H = cta.offsetHeight, R = H / 2;
+      svg.setAttribute("width", W); svg.setAttribute("height", H);
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const r = rng(41);
+      // Top edge of the pill at x, and how far round the end the snow reaches.
+      const edge = (x) => x < R ? R - Math.sqrt(Math.max(0, R * R - (R - x) ** 2))
+                        : x > W - R ? R - Math.sqrt(Math.max(0, R * R - (x - W + R) ** 2)) : 0;
+      const x0 = R * 0.30, x1 = W - R * 0.30;
+      // Lumps: a few broad swells and some small ones, fixed by the seed.
+      const swell = [...Array(9)].map(() => [r() * W, 40 + r() * 70, 1.5 + r() * 3.5]);
+      const lumps = (x) => swell.reduce((a, [c, w, h]) => a + h * Math.exp(-(((x - c) / w) ** 2)), 0);
+      const taper = (x) => { const t = Math.min(x - x0, x1 - x) / (R * 0.95); return t >= 1 ? 1 : Math.max(0, Math.sin(t * Math.PI / 2)); };
+      const N = 160, top = [], bot = [];
+      for (let i = 0; i <= N; i++) {
+        const x = x0 + (x1 - x0) * i / N, e = edge(x), k = taper(x);
+        top.push([x, e - (5 + 0.8 * lumps(x)) * k]);
+        bot.push([x, e + (9 + 0.5 * lumps(x)) * k]);
+      }
+      const pt = ([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+      const d = "M" + pt(top[0]) + top.slice(1).map(p => " L" + pt(p)).join("") +
+              bot.reverse().map(p => " L" + pt(p)).join("") + " Z";
+      // Drips: short rounded icicles hanging from the bottom edge, on the flat part.
+      let drips = "";
+      for (const [fx, len, w] of [[0.18, 13, 9], [0.47, 8, 7], [0.71, 16, 10], [0.86, 7, 6]]) {
+        const x = R + (W - 2 * R) * fx, y = 8 + 0.5 * lumps(x);
+        drips += ` M${x - w} ${y - 4} C${x - w * .5} ${y + 1} ${x - w * .45} ${y + len} ${x} ${y + len}` +
+             ` C${x + w * .45} ${y + len} ${x + w * .5} ${y + 1} ${x + w} ${y - 4} Z`;
+      }
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="capFill" gradientUnits="userSpaceOnUse" x1="0" y1="-16" x2="0" y2="${R * .9}">
+            <stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#f7f1f4"/>
+            <stop offset="1" stop-color="#dcc9d1"/></linearGradient>
+        </defs>
+        <path d="${drips}" fill="#e6d8de"/>
+        <path d="${d}" fill="url(#capFill)"/>
+        <path d="${d}" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="1"/>`;
+      // A soft highlight along the crest.
+      const crest = top.filter((_, i) => i % 4 === 0).map(([x, y]) => [x, y + 2.5]);
+      svg.insertAdjacentHTML("beforeend",
+        `<path d="M${crest.map(pt).join(" L")}" fill="none" stroke="#fff" stroke-width="2.5"
+               stroke-linecap="round" opacity=".9"/>`);
+    })();
+
     const keepOut = [...document.querySelectorAll(".logo,.mac,.kicker,h1 span,.feat,.badge,.cta,.formats,.url")]
       .map(e => e.getBoundingClientRect());
     const clear = (x, y, m) => !keepOut.some(b => x > b.left - m && x < b.right + m && y > b.top - m && y < b.bottom + m);
@@ -285,6 +335,8 @@
     const tall = document.body.classList.contains("story");
     snow("snowBack", 7, tall ? 260 : 190, tall ? 16 : 12, false);
     snow("snowFront", 23, tall ? 40 : 30, 0, true);
+    window.layoutDone = true;
+    }
   </script>
 </body>
 </html>

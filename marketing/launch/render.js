@@ -29,7 +29,7 @@ const hires = path.join(here, 'hires');
   for (const f of formats) {
     const p = await browser.newPage({ viewport: { width: f.w, height: f.h }, deviceScaleFactor: SCALE });
     await p.goto('file://' + path.join(here, 'post.html') + f.hash);
-    await p.evaluate(() => document.fonts.ready);
+    await p.waitForFunction(() => window.layoutDone === true);
 
     // Where the screen's padding box corners land, clockwise from top-left.
     const quad = await p.evaluate(() => {

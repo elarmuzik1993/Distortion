@@ -23,7 +23,7 @@ const VARIANTS = [
   const files = [];
   for (const [i, v] of VARIANTS.entries()) {
     await p.goto(page + '?' + new URLSearchParams(v).toString());
-    await p.evaluate(() => document.fonts.ready);
+    await p.waitForFunction(() => window.layoutDone === true);
     const f = path.join(dir, `${i + 1}.png`);
     await p.screenshot({ path: f });
     files.push(f);
