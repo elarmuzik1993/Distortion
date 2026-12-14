@@ -639,6 +639,33 @@ jobs:
         killall -9 AudioComponentRegistrar || true
         auval -v aufx Dist Mbds
 
+    # Intel Macs. The runner is Apple Silicon, so every step above runs the
+    # arm64 slice; until these steps the x86_64 slice was built and shipped but
+    # never run. These run it under Rosetta 2: the unit tests, pluginval and
+    # auval again. `arch -x86_64` picks the slice; pluginval validates in its
+    # own process so no child falls back to arm64. Rosetta is not real Intel
+    # hardware (no AVX), but it catches a slice that fails to load, crashes or
+    # computes differently.
+    - name: Install Rosetta 2
+      run: |
+        /usr/bin/pgrep -q oahd || softwareupdate --install-rosetta --agree-to-license
+        arch -x86_64 /usr/bin/true
+
+    - name: Run Tests (x86_64 under Rosetta)
+      run: |
+        arch -x86_64 ./build/DistortionTests_artefacts/${{ env.BUILD_TYPE }}/DistortionTests
+
+    - name: Validate with pluginval (x86_64 under Rosetta)
+      run: |
+        PV="pluginval.app/Contents/MacOS/pluginval"
+        lipo -archs "$PV" | grep -q x86_64 || { echo "::error::pluginval has no x86_64 slice"; exit 1; }
+        arch -x86_64 "$PV" --validate-in-process --strictness-level 10 --timeout-ms 600000 \
+          --validate "build/Distortion_artefacts/${{ env.BUILD_TYPE }}/VST3/Sledge Distortion.vst3"
+
+    - name: Validate AU (auval, x86_64 under Rosetta)
+      run: |
+        arch -x86_64 auval -v aufx Dist Mbds
+
     - name: Import signing certificate
       if: env.APPLE_CERT_BASE64 != ''
       run: |
