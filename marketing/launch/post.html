@@ -1,0 +1,290 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Sledge XMAS Post</title>
+<!--
+  XMAS / macOS ad creative for Sledge Distortion.
+  Render: node marketing/launch/render.js  (feed 1080x1350, story 1080x1920)
+  Fonts: Orbitron from Resources/, Inter Display / Inter installed locally.
+  The snow is seeded, so every render is the same.
+-->
+<style>
+  @font-face { font-family: "Orbitron"; font-weight: 700;
+               src: url("../../Resources/Orbitron-Bold.ttf"); }
+  :root {
+    --red: #ff0044;
+    --red-soft: #ff6f8f;
+    --ink: #f4f4f6;
+    --muted: #b9b9c2;
+    --snow: #fbf7f8;
+    --bg: #0b0b0e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1350px; background: var(--bg); overflow: hidden; }
+  body.story { height: 1920px; }
+  .canvas {
+    position: relative; width: 100%; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background:
+      radial-gradient(ellipse 70% 34% at 50% 70%, rgba(255,0,68,.28), transparent 70%),
+      radial-gradient(ellipse 90% 45% at 50% 0%, rgba(255,0,68,.12), transparent 70%),
+      linear-gradient(180deg, #14070a 0%, #0b0b0e 45%, #08080a 100%);
+    font-family: "Inter", sans-serif; color: var(--ink); text-align: center;
+  }
+  body.story .canvas { padding: 250px 0 340px; } /* clear the Stories UI */
+  .canvas > :not(.snow) { position: relative; z-index: 1; }
+  .snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .snow.back { z-index: 0; }
+  .snow.front { z-index: 3; }
+
+  .logo { width: 320px; display: block; filter: drop-shadow(0 0 22px rgba(255,0,68,.4)); }
+
+  /* The macOS news: a white pill, the one light block above the fold. */
+  .mac {
+    margin-top: 30px; display: flex; align-items: center; gap: 16px;
+    padding: 10px 28px 10px 10px; border-radius: 999px;
+    background: var(--snow); color: #0b0b0e;
+    box-shadow: 0 0 0 3px rgba(255,0,68,.55), 0 0 36px rgba(255,255,255,.18);
+  }
+  .mac .new {
+    font-family: "Orbitron"; font-weight: 700; font-size: 18px; letter-spacing: .14em;
+    background: var(--red); color: #fff; border-radius: 999px; padding: 9px 16px 9px 19px;
+  }
+  .mac .txt { font-size: 27px; font-weight: 800; letter-spacing: .01em; }
+  .mac .txt span { font-weight: 500; color: #4a4a55; }
+
+  .kicker {
+    margin-top: 30px; font-weight: 800; font-size: 26px; letter-spacing: .2em;
+    color: var(--red-soft); padding-left: .2em;
+  }
+  h1 {
+    margin-top: 14px; font-family: "Inter Display", "Inter", sans-serif; font-weight: 900;
+    font-size: 96px; line-height: .94; letter-spacing: -.01em; text-transform: uppercase;
+  }
+  h1 .hot { color: var(--red); text-shadow: 0 0 34px rgba(255,0,68,.55); }
+
+  /* The three strongest features, ahead of the picture. */
+  .features { margin-top: 32px; display: flex; gap: 18px; }
+  .feat {
+    width: 300px; padding: 18px 16px 18px; border-radius: 18px; text-align: left;
+    display: flex; gap: 14px; align-items: center;
+    background: linear-gradient(180deg, rgba(255,0,68,.16), rgba(255,0,68,.05));
+    border: 1.5px solid rgba(255,0,68,.55);
+  }
+  .feat svg { flex: none; width: 46px; height: 46px; }
+  .feat b { display: block; font-family: "Orbitron"; font-weight: 700; font-size: 19px;
+            letter-spacing: .06em; color: var(--ink); }
+  .feat span { display: block; margin-top: 5px; font-size: 19px; font-weight: 500;
+               line-height: 1.2; color: var(--muted); }
+
+  .stage {
+    margin-top: 22px; width: 940px; height: 410px; perspective: 1600px;
+  }
+  body.story .stage { margin-top: 60px; height: 470px; }
+  .floor {
+    position: absolute; left: 50%; bottom: -26px; width: 800px; height: 80px;
+    transform: translateX(-50%) rotate(2deg); border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,.95), rgba(255,0,68,.18) 55%, transparent 72%);
+    filter: blur(18px);
+  }
+  /* A snow drift the slab sits in. */
+  .drift {
+    position: absolute; left: 50%; bottom: -40px; width: 860px; height: 56px; z-index: 2; opacity: .55;
+    transform: translateX(-50%);
+  }
+  .device {
+    position: absolute; left: 50%; top: 50%; width: 760px; aspect-ratio: 1200 / 705;
+    transform: translate(-50%, -50%) rotateX(16deg) rotateY(-12deg) rotateZ(3deg);
+    transform-style: preserve-3d;
+  }
+  body.story .device { width: 840px; }
+  .slab { position: absolute; inset: 0; border-radius: 10px; }
+  .slab.back { box-shadow: 0 40px 90px rgba(0,0,0,.85), 0 0 110px rgba(255,0,68,.30); }
+  .screen {
+    position: absolute; inset: 0; border-radius: 10px; overflow: hidden;
+    transform: translateZ(.5px);
+    border: 1.5px solid #ff0044;
+    box-shadow: 0 0 0 1px rgba(255,150,175,.35), inset 0 1px 0 rgba(255,255,255,.28),
+                inset 0 0 24px rgba(0,0,0,.55);
+  }
+  .screen img { display: block; width: 100%; height: 100%; }
+  .screen::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(118deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.04) 28%,
+                transparent 42%, transparent 78%, rgba(255,0,68,.08) 100%);
+  }
+
+  /* FREE badge in a Santa hat. right: 34 keeps it inside the profile grid's 3:4 crop. */
+  .badge {
+    position: absolute; right: 34px; top: 40px; width: 150px; height: 150px; z-index: 2;
+    border-radius: 50%; background: var(--red); color: #0b0b0e;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: "Orbitron"; font-weight: 700; transform: rotate(12deg);
+    box-shadow: 0 0 0 5px var(--snow), 0 0 44px rgba(255,0,68,.6), 0 10px 30px rgba(0,0,0,.6);
+  }
+  .badge .big { font-size: 38px; letter-spacing: .04em; margin-top: 10px; }
+  .badge .small { font-size: 13px; letter-spacing: .16em; margin-top: 4px; }
+  .badge .hat { position: absolute; left: 10px; top: -78px; width: 150px; transform: rotate(-16deg); }
+
+  .cta {
+    margin-top: 48px; padding: 28px 74px; border-radius: 999px; background: var(--red);
+    color: #0b0b0e; font-family: "Orbitron"; font-weight: 700; font-size: 32px;
+    letter-spacing: .3em; padding-right: calc(74px - .3em);
+    box-shadow: 0 0 50px rgba(255,0,68,.55);
+  }
+  body.story .cta { margin-top: 80px; }
+  .cta .cap { position: absolute; left: 34px; top: -13px; width: calc(100% - 68px); height: 34px;
+               filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); }
+  .formats { margin-top: 20px; font-size: 24px; font-weight: 500; color: var(--muted); }
+  .formats b { color: var(--ink); font-weight: 700; }
+  .url { margin-top: 8px; font-size: 22px; font-weight: 500; color: var(--muted); letter-spacing: .08em; }
+</style>
+</head>
+<body>
+  <div class="canvas">
+    <canvas class="snow back" id="snowBack"></canvas>
+
+    <img class="logo" src="assets/logo.png" alt="Monolit Beatz">
+
+    <div class="mac"><span class="new">NEW</span>
+      <span class="txt">Now on macOS <span>· Apple Silicon &amp; Intel</span></span></div>
+
+    <div class="kicker" id="kicker">DESTROY YOUR 808s &amp; BASS</div>
+    <h1 id="headline"><span id="l1">Hit it with</span><br><span class="hot" id="l2">the Sledge.</span></h1>
+
+    <div class="features">
+      <div class="feat">
+        <!-- Sub Guard: a shield over a low wave -->
+        <svg viewBox="0 0 48 48" fill="none" stroke="#ff0044" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M24 4 L40 10 V23 C40 33 33 40 24 44 C15 40 8 33 8 23 V10 Z"/>
+          <path d="M14 25 C18 17 21 17 24 25 S30 33 34 25" stroke="#f4f4f6"/></svg>
+        <div><b>SUB GUARD</b><span>Wreck the 808, keep the sub clean</span></div>
+      </div>
+      <div class="feat">
+        <!-- Draw EQ: a pen over a curve -->
+        <svg viewBox="0 0 48 48" fill="none" stroke="#ff0044" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M4 34 C12 20 18 20 24 30 S36 38 44 22" stroke="#f4f4f6"/>
+          <path d="M30 6 L40 16 L22 34 L12 36 L14 26 Z"/></svg>
+        <div><b>DRAW YOUR EQ</b><span>Paint it right on the scope</span></div>
+      </div>
+      <div class="feat">
+        <!-- NAM: a speaker cab -->
+        <svg viewBox="0 0 48 48" fill="none" stroke="#ff0044" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+          <rect x="7" y="4" width="34" height="40" rx="4"/>
+          <circle cx="24" cy="27" r="10" stroke="#f4f4f6"/><circle cx="24" cy="27" r="3" stroke="#f4f4f6"/>
+          <path d="M13 11 H17 M21 11 H35" stroke="#f4f4f6"/></svg>
+        <div><b>NAM CAPTURES</b><span>28 built in, or load your own</span></div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="floor"></div>
+      <div class="device" id="device">
+        <div class="screen"><img src="assets/ui.png" alt="Sledge Distortion interface"></div>
+      </div>
+      <svg class="drift" viewBox="0 0 980 70" preserveAspectRatio="none">
+        <defs><radialGradient id="dg" cx="50%" cy="60%" r="60%">
+          <stop offset="0" stop-color="#fff" stop-opacity=".95"/>
+          <stop offset=".7" stop-color="#f1e6ea" stop-opacity=".75"/>
+          <stop offset="1" stop-color="#f1e6ea" stop-opacity="0"/></radialGradient>
+          <filter id="db"><feGaussianBlur stdDeviation="2.2"/></filter></defs>
+        <path filter="url(#db)" fill="url(#dg)"
+              d="M40 62 C110 40 170 46 230 32 C300 18 350 34 420 26 C500 16 560 30 620 22 C700 12 760 30 830 34 C880 38 920 48 950 62 Z"/>
+      </svg>
+      <div class="badge">
+        <svg class="hat" viewBox="0 0 150 110">
+          <path d="M20 92 C30 52 58 18 104 10 C120 8 134 20 138 40 C126 30 112 30 104 40 C96 52 104 74 116 92 Z"
+                fill="#c8002f" stroke="#7a001c" stroke-width="2"/>
+          <path d="M30 70 C56 46 92 38 112 44" stroke="#ff4d7a" stroke-width="5" fill="none" opacity=".5"/>
+          <rect x="8" y="84" width="122" height="24" rx="12" fill="#fbf7f8"/>
+          <circle cx="139" cy="44" r="13" fill="#fbf7f8"/></svg>
+        <span class="big">FREE</span><span class="small">XMAS GIFT</span>
+      </div>
+    </div>
+
+    <div class="cta">DOWNLOAD FREE
+      <svg class="cap" viewBox="0 0 600 34" preserveAspectRatio="none">
+        <path fill="#fbf7f8" d="M0 16 C6 6 30 3 70 5 C150 1 230 6 310 3 C390 0 470 5 540 4 C580 4 598 8 600 16
+          C600 20 592 20 584 20 C560 20 546 21 540 21 C532 21 530 30 522 30 C514 30 512 21 504 21
+          C440 20 380 21 330 21 C322 21 320 26 314 26 C308 26 306 21 300 21 C220 20 150 21 96 21
+          C88 21 86 32 78 32 C70 32 68 21 60 21 C40 21 14 21 6 20 C1 19 -1 18 0 16 Z"/></svg>
+    </div>
+    <div class="formats"><b>macOS</b> VST3 · AU · Standalone &nbsp;|&nbsp; <b>Win · Linux</b> VST3</div>
+    <div class="url">monolitbeatz.com</div>
+
+    <canvas class="snow front" id="snowFront"></canvas>
+  </div>
+  <script>
+    if (location.hash === "#story") document.body.classList.add("story");
+    // Headline variants: post.html?k=KICKER&l1=LINE1&l2=LINE2 (used by variants.js).
+    const q = new URLSearchParams(location.search);
+    for (const id of ["kicker", "l1", "l2"]) {
+      const key = id === "kicker" ? "k" : id;
+      if (q.has(key)) document.getElementById(id).textContent = q.get(key);
+    }
+    const h = document.getElementById("headline");
+    let size = 96;
+    while (size > 60 && Math.max(...[...h.querySelectorAll("span")].map(e => e.offsetWidth)) > 960) {
+      h.style.fontSize = (size -= 2) + "px";
+    }
+    // Slab thickness, as in the launch post.
+    const device = document.getElementById("device");
+    const DEPTH = 58, STEP = 1, LIP = 3;
+    const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+    const LIP_RGB = [255, 60, 105], FRONT = [176, 22, 58], BACK = [58, 10, 22];
+    for (let z = STEP; z <= DEPTH; z += STEP) {
+      const s = document.createElement("div");
+      s.className = "slab" + (z + STEP > DEPTH ? " back" : "");
+      s.style.transform = `translateZ(${-z}px)`;
+      const t = Math.pow((z - LIP) / (DEPTH - LIP), 0.7);
+      const rgb = z <= LIP ? mix(LIP_RGB, FRONT, (z - STEP) / LIP) : mix(FRONT, BACK, t);
+      s.style.background = `rgb(${rgb.join(",")})`;
+      device.insertBefore(s, device.firstChild);
+    }
+
+    // Seeded snow: soft dots and a few crystals behind, sparse bigger flakes in front.
+    function rng(seed) {
+      return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    }
+    function crystal(g, x, y, r, a) {
+      g.save(); g.translate(x, y); g.rotate(a); g.lineCap = "round";
+      for (let i = 0; i < 6; i++) {
+        g.rotate(Math.PI / 3);
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -r);
+        g.moveTo(0, -r * .55); g.lineTo(-r * .25, -r * .78);
+        g.moveTo(0, -r * .55); g.lineTo(r * .25, -r * .78); g.stroke();
+      }
+      g.restore();
+    }
+    const keepOut = [...document.querySelectorAll(".logo,.mac,.kicker,h1 span,.feat,.badge,.cta,.formats,.url")]
+      .map(e => e.getBoundingClientRect());
+    const clear = (x, y, m) => !keepOut.some(b => x > b.left - m && x < b.right + m && y > b.top - m && y < b.bottom + m);
+    function snow(id, seed, dots, crystals, big) {
+      const c = document.getElementById(id), d = window.devicePixelRatio || 1;
+      const W = document.body.clientWidth, H = document.body.clientHeight;
+      c.width = W * d; c.height = H * d;
+      const g = c.getContext("2d"); g.scale(d, d);
+      const r = rng(seed);
+      for (let i = 0; i < dots; i++) {
+        const x = r() * W, y = r() * H, s = big ? 2.5 + r() * 3.5 : 0.8 + r() * 2.2;
+        if (!clear(x, y, big ? 14 : 4)) continue;
+        g.globalAlpha = big ? .55 + r() * .35 : .18 + r() * .5;
+        g.fillStyle = "#fff"; g.shadowColor = "rgba(255,255,255,.8)"; g.shadowBlur = s * 2;
+        g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.fill();
+      }
+      g.shadowBlur = 0; g.strokeStyle = "#fff";
+      for (let i = 0; i < crystals; i++) {
+        const x = r() * W, y = r() * H, s = big ? 14 + r() * 10 : 7 + r() * 9;
+        if (!clear(x, y, s + 6)) continue;
+        g.globalAlpha = big ? .7 : .2 + r() * .3; g.lineWidth = big ? 2.2 : 1.4;
+        crystal(g, x, y, s, r() * Math.PI);
+      }
+    }
+    const tall = document.body.classList.contains("story");
+    snow("snowBack", 7, tall ? 260 : 190, tall ? 16 : 12, false);
+    snow("snowFront", 23, tall ? 40 : 30, 0, true);
+  </script>
+</body>
+</html>
