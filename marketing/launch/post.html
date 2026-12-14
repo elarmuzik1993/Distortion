@@ -117,7 +117,7 @@
 
   /* FREE badge in a Santa hat. right: 34 keeps it inside the profile grid's 3:4 crop. */
   .badge {
-    position: absolute; right: 34px; top: 40px; width: 150px; height: 150px; z-index: 2;
+    position: absolute; right: 34px; top: 54px; width: 150px; height: 150px; z-index: 2;
     border-radius: 50%; background: var(--red); color: #0b0b0e;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     font-family: "Orbitron"; font-weight: 700; transform: rotate(12deg);
@@ -125,8 +125,8 @@
   }
   .badge .big { font-size: 38px; letter-spacing: .04em; margin-top: 10px; }
   .badge .small { font-size: 13px; letter-spacing: .16em; margin-top: 4px; }
-  .badge .hat { position: absolute; left: -2px; top: -72px; width: 160px; transform: rotate(-12deg);
-                filter: drop-shadow(0 4px 5px rgba(60,0,15,.5)); }
+  .badge .hat { position: absolute; left: -20px; top: -80px; width: 190px; height: 190px;
+                overflow: visible; filter: drop-shadow(0 4px 5px rgba(60,0,15,.5)); }
 
   .cta {
     margin-top: 48px; padding: 28px 74px; border-radius: 999px; background: var(--red);
@@ -195,25 +195,31 @@
               d="M40 62 C110 40 170 46 230 32 C300 18 350 34 420 26 C500 16 560 30 620 22 C700 12 760 30 830 34 C880 38 920 48 950 62 Z"/>
       </svg>
       <div class="badge">
-        <svg class="hat" viewBox="0 0 160 120">
+        <svg class="hat" viewBox="-20 -80 190 190">
+          <!-- Drawn in the badge's own coordinates: circle centre (75,75), r 75 + its 5 px ring.
+               The brim is an arc band on r 82, the body rises from that arc. -->
           <defs>
-            <linearGradient id="hatBody" x1="0" y1="0" x2="1" y2=".4">
-              <stop offset="0" stop-color="#ef0040"/><stop offset=".6" stop-color="#c8002f"/>
-              <stop offset="1" stop-color="#8e0020"/></linearGradient>
-            <linearGradient id="hatFur" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ddd0d6"/></linearGradient>
+            <linearGradient id="hatBody" x1="0" y1="0" x2="1" y2=".5">
+              <stop offset="0" stop-color="#f0003f"/><stop offset=".55" stop-color="#c4002e"/>
+              <stop offset="1" stop-color="#860020"/></linearGradient>
+            <linearGradient id="hatFur" gradientUnits="userSpaceOnUse" x1="0" y1="-20" x2="0" y2="45">
+              <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dccfd5"/></linearGradient>
             <radialGradient id="hatPom" cx=".38" cy=".35" r=".7">
-              <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9ccd2"/></radialGradient>
-            <clipPath id="hatClip"><path id="hatShape"
-              d="M20 94 C24 52 58 18 104 15 C126 14 140 27 142 47 C132 38 119 37 111 45 C104 55 114 70 134 86 Z"/></clipPath>
+              <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d6c8cf"/></radialGradient>
+            <clipPath id="hatClip"><path
+              d="M7.8 28 C8 -25 40 -62 92 -64 C122 -65 144 -48 150 -20 C140 -30 126 -30 118 -20
+                 C112 -10 128 8 142.2 28 A82 82 0 0 0 7.8 28 Z"/></clipPath>
           </defs>
-          <g clip-path="url(#hatClip)">
-            <rect width="160" height="120" fill="url(#hatBody)"/>
-            <path d="M40 80 C46 52 70 30 102 24" stroke="#ff6d93" stroke-width="7" fill="none"
-                  stroke-linecap="round" opacity=".45"/>
-          </g>
-          <path d="M14 95 Q78 70 146 86" stroke="url(#hatFur)" stroke-width="24" stroke-linecap="round" fill="none"/>
-          <circle cx="143" cy="49" r="12.5" fill="url(#hatPom)"/></svg>
+          <g transform="rotate(-8 75 75)">
+            <g clip-path="url(#hatClip)">
+              <rect x="-20" y="-80" width="190" height="190" fill="url(#hatBody)"/>
+              <path d="M30 6 C38 -30 62 -50 96 -54" stroke="#ff7097" stroke-width="7" fill="none"
+                    stroke-linecap="round" opacity=".4"/>
+            </g>
+            <path d="M0.7 40.3 A82 82 0 0 1 149.3 40.3" stroke="url(#hatFur)" stroke-width="22"
+                  stroke-linecap="round" fill="none"/>
+            <circle cx="151" cy="-17" r="13" fill="url(#hatPom)"/>
+          </g></svg>
         <span class="big">FREE</span><span class="small">XMAS GIFT</span>
       </div>
     </div>
