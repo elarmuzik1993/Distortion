@@ -27,6 +27,24 @@ Free download: link in bio 🔗
 #macproducer #distortion #sounddesign #mixingtips #flstudio #ableton #nam
 #neuralampmodeler #christmas #monolitbeatz
 
+## Threads post (under 500 characters; attach the feed image)
+
+NOW ON MACOS 🍎🔴
+
+Our XMAS gift 🎄 Sledge Distortion is out on Mac, and it's free.
+
+🔊 Sub Guard: wreck the 808, keep the sub clean
+✏️ Draw your EQ right on the scope
+🎸 28 NAM captures built in, or load your own
+
+Mac: VST3 · AU · Standalone
+Win & Linux: VST3
+No account. No iLok.
+
+Free download 👉 https://monolitbeatz.com/sledge?utm_source=threads&utm_medium=organic&utm_campaign=sledge_xmas_mac
+
+Topic tag: Music Production. Reply to it yourself with the Open Anyway note below.
+
 ## First comment (pin it)
 
 Mac first launch: the plugin isn't signed with an Apple Developer ID yet, so the
