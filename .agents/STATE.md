@@ -22,7 +22,7 @@
    2026-12-12, so ask first). Ids 2-3 are the owner's own June tests, kept.
 4. v2.7 XXX mode: brainstorm into `docs/plans/`.
 5. Docs: a `verify.sh --quick` check failing on broken relative links and backticked repo paths
-   that are not tracked; then split `AGENTS.md` into `docs/architecture/`.
+   that are not tracked.
 6. Owner: keep the non-GPL licensing link in `.github/ISSUE_TEMPLATE/config.yml` (paid JUCE)?
 
 ## Decisions

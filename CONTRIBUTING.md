@@ -59,7 +59,8 @@ cmake --build build --target DistortionTests
 ```
 
 **If your change alters the sound**, the golden audio tests fail on purpose:
-regenerate the references (`AGENTS.md`, "Golden Audio") and say why in the PR.
+regenerate the references ([`testing.md`](docs/architecture/testing.md), "Golden Audio") and
+say why in the PR.
 
 **Add a test for what you changed.** A bugfix without a failing-then-passing test
 is hard to keep fixed.
@@ -131,6 +132,6 @@ the PR — for a typo or a docs fix I would rather have the fix than the paperwo
 
 - [`CHANGELOG.md`](CHANGELOG.md) — what changed and when.
 - [`ROADMAP.md`](ROADMAP.md) — where the project is going, and what was decided against.
-- [`AGENTS.md`](AGENTS.md) — the architecture: signal chain, engineering rules, build and
-  release details.
+- [`docs/architecture/`](docs/architecture/) — the architecture, a page per area: signal
+  chain, engineering rules, build and release details. [`AGENTS.md`](AGENTS.md) indexes them.
 - [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) — what every control does.

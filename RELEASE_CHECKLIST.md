@@ -14,7 +14,7 @@ waiver. Steps for the tag itself: `ROADMAP.md`, "Cutting a release".
       (`pluginval --strictness-level 10` on each, `auval` on macOS).
 - [ ] **A** Sample-rate agnostic: the SampleRate and GraphicEq groups cover 44.1-192 kHz.
 - [ ] **A** Real-time safety: no allocation, file I/O or locking on the audio thread
-      (`RTAllocationGuard` in the tests; `AGENTS.md`, Engineering Standards).
+      (`RTAllocationGuard` in the tests; rules in `docs/architecture/signal-chain.md`).
 - [ ] **A** Denormal and NaN protection: `ScopedNoDenormals` in `processBlock`, the non-finite
       probe feeds diagnostics, the output limiter bounds the output.
 - [ ] **A** Latency: one reported figure R on every path, bypass included (the latency tests).
@@ -28,8 +28,8 @@ waiver. Steps for the tag itself: `ROADMAP.md`, "Cutting a release".
 - [ ] **M** Gain staging: the default sound is at a sane level; switching clip types or
       loading presets causes no large, unexpected jumps.
 - [ ] **A** Bypass: true bypass below 0.5% Drive with compression off, matched latency, filters
-      it skips are cleared (`AGENTS.md`, Bypass). Host bypass (the DAW's own) is checked by hand
-      in `docs/DAW_QA_matrix.md`.
+      it skips are cleared (`docs/architecture/signal-chain.md`, Bypass). Host bypass (the
+      DAW's own) is checked by hand in `docs/DAW_QA_matrix.md`.
 - [ ] **M** Meters (gain reduction, phase correlation, oscilloscope) read correctly.
 - [ ] **A** Factory presets load and sound as intended (FactoryPresets tests); the user guide
       lists any new or renamed control (`docs/USER_GUIDE.md`).

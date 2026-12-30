@@ -48,7 +48,7 @@ three CI builds pass, then `git push origin refs/tags/vX.Y.Z`; CI attaches the a
 **Every milestone that adds a parameter** pins it in the golden tests' `goldenBaseline()` (a
 new parameter fails until pinned), bumps the state version with a migration when old sessions
 need one, defaults to today's sound so old sessions and presets are unchanged, and updates
-`USER_GUIDE.md`, `CHANGELOG.md` and `AGENTS.md` in the same PR. A PR that changes the sound
+`USER_GUIDE.md`, `CHANGELOG.md` and its `docs/architecture/` page in the same PR. A PR that changes the sound
 regenerates the goldens and says why.
 
 ---
