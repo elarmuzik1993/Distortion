@@ -520,8 +520,8 @@ so before/after renders compare byte for byte.
    order zones and the order crossfade. Latency is unchanged (it's an IIR crossover).
    Checklist:
    - *Soft clipper:* the high-pass after it can push peaks back over its −0.3 dBFS
-     ceiling. The output limiter still bounds the output; note it in `AGENTS.md`'s
-     signal chain.
+     ceiling. The output limiter still bounds the output; note it in
+     `docs/architecture/signal-chain.md`.
    - *Compressor:* the LA-2A sees sub products that the second half later removes. Accepted
      (putting the second half earlier lets the later stages create new ones); say so in a
      comment.
@@ -737,9 +737,10 @@ seeded `distortionRandom` and `waveshaperRandom`.
 **Rules that apply to every step**
 
 - No allocation or locks in `processBlock`; size new buffers in `prepareToPlay` and
-  `rebuildOversampling` from the wider of input and output channel counts (`AGENTS.md`).
-- Update the signal chain in `AGENTS.md` whenever a stage moves (steps 4, 5 and 6 move
-  stages). `AGENTS.md` also points to `docs/Architecture Contract.md`, which is not in
+  `rebuildOversampling` from the wider of input and output channel counts
+  (`docs/architecture/signal-chain.md`).
+- Update `docs/architecture/signal-chain.md` whenever a stage moves (steps 4, 5 and 6 move
+  stages). It also points to `docs/Architecture Contract.md`, which is not in
   the repo; don't go looking for it.
 - Add a CHANGELOG `Unreleased` line for each step that changes the sound.
 - Owner listens before merging steps 4-7 (section 5's listening pass).

@@ -14,7 +14,7 @@ decision before anyone acts.
 - **Left as is**: C3, source comments cite the review's path, so moving it would churn code for
   nothing; C5, the remaining ignore lines may still match the owner's private local files, and
   dropping them could get those committed.
-- **Deferred**: D, the `AGENTS.md` split, its own PR after the v2.6 release (`.agents/STATE.md`).
+- **Done later**, after the v2.6 release: D, the `AGENTS.md` split into `docs/architecture/`.
 
 ## A. Facts that are wrong in user-facing docs (fix first)
 
